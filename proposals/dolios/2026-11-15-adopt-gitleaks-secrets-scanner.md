@@ -152,7 +152,19 @@ for any reason, the proposal has still moved the audit.
      Code Scanning is a separate, deliberately-scoped follow-up (see
      Research), and granting the permission here would silently enlarge
      the token's blast radius.
-   - Action: **`gitleaks/gitleaks-action@v3`**, pinned by commit SHA in
+   - **Amended (human, 2026-11-30): use the gitleaks CLI, not the action.**
+     `gitleaks-action` requires a `GITLEAKS_LICENSE` secret for repos owned
+     by a GitHub organization (DolasDev is one), so the first version of
+     this chunk failed with "missing gitleaks license". The workflow
+     instead downloads the v8.30.1 release tarball, verifies its sha256
+     against the release's checksums.txt, and runs
+     `gitleaks git --config .gitleaks.toml --redact --exit-code 1`. The
+     config moves from the deprecated `[allowlist]` table to
+     `[[allowlists]]` and gains one line-scoped entry for Claude Code's
+     public OAuth client id in `usage_gate.py`, the only finding in the
+     repo's history. The original action-based plan is kept below for
+     the record.
+   - (Superseded) Action: **`gitleaks/gitleaks-action@v3`**, pinned by commit SHA in
      the same style as `ci.yml`'s `actions/checkout@08c6903…` and
      `actions/setup-python@e797f83…`. Why v3 and not v2: see memory
      candidate below — gitleaks-action **v2 stopped working on

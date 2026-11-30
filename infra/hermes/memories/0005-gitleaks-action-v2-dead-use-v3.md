@@ -70,3 +70,18 @@ Related: [[0003-gh-actions-api-branch-filter-hides-pr-runs]] — same
 family of "CI gate looked fine, wasn't actually doing the thing we
 thought." Both failure modes passed their local tests and only
 surfaced on a real GitHub run.
+
+## Update 2026-11-30: for DolasDev repos, use the CLI, not the action
+
+`gitleaks-action` (v2 *and* v3) requires a `GITLEAKS_LICENSE` secret when
+the repo is owned by a GitHub **organization**; it fails with "missing
+gitleaks license" otherwise (PR #48). DolasDev is an organization, so in
+this fleet run the gitleaks CLI directly: download the pinned release
+tarball, `sha256sum --check` it against the release's `checksums.txt`, and
+run `gitleaks git --config .gitleaks.toml --redact --exit-code 1`. See
+`.github/workflows/gitleaks.yml` in dolios for the reference shape.
+
+Also: in `.gitleaks.toml`, an `[[allowlists]]` entry with `paths` makes
+gitleaks skip the **whole file** before any other condition is checked
+(even with `condition = "AND"`). To exempt one known-safe line, use a
+line-targeted regex (`regexTarget = "line"`) with no `paths`.

@@ -13,7 +13,7 @@ title = "dolios gitleaks config"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "repo-local allowlist for known placeholders and auditor fixtures"
 
 paths = [
@@ -31,3 +31,13 @@ stopwords = [
 regexes = [
     '''(?i)CHANGEME''',
 ]
+
+# Claude Code's *public* OAuth client id (services/usage-gate/usage_gate.py).
+# A public client identifier, not a credential: it ships inside the Claude
+# Code CLI. Matched on the exact assignment line only. Deliberately NO
+# `paths`: a path in an allowlist makes gitleaks skip the whole file, which
+# would hide a real secret added to usage_gate.py later.
+[[allowlists]]
+description = "public OAuth client id (usage_gate.py)"
+regexTarget = "line"
+regexes = ['''OAUTH_CLIENT_ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"''']
