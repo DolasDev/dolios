@@ -182,7 +182,7 @@ for any reason, the proposal has still moved the audit.
    - **No `.gitleaks.toml` edits in this chunk.** Chunk 1's config is
      the config; chunk 2 only wires it up.
 
-- [ ] **Chunk 3 — Add `.pre-commit-config.yaml` with the official
+- [x] **Chunk 3 — Add `.pre-commit-config.yaml` with the official
       gitleaks hook, plus a CONTRIBUTING note.**
    - Path: **`.pre-commit-config.yaml`** at repo root. Hook:
      `repos: [{repo: https://github.com/gitleaks/gitleaks, rev: v8.30.1,

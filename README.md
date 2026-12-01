@@ -127,6 +127,18 @@ docker compose run --rm hermes-autonomous-coder chat -q "who are you?" --profile
 docker compose run --rm hermes-autonomous-coder --tui --profile autonomous-coder
 ```
 
+## Local development
+
+Pre-commit runs gitleaks on staged changes so secrets don't land in a commit.
+The CI job (`.github/workflows/gitleaks.yml`) is the authoritative gate — the
+local hook is an ergonomic shortcut.
+
+```sh
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files   # first-time sanity sweep
+```
+
 ## Layout
 
 ```
