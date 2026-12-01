@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-adopt-gitleaks-secrets-scanner
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -12,7 +12,7 @@ frameworks:
   - "OpenSSF Scorecard: Token-Permissions / Pinned-Dependencies"
 opened:    2026-11-15
 approved:  2026-11-16
-done:      null
+done:      2026-12-01
 ---
 
 # Adopt gitleaks with a tuned config, a CI job, and a pre-commit hook
@@ -403,12 +403,21 @@ the above intervention.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+Pre: `.dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z` (`git_head: 83b4833`).
+Post: `.dolios/metrics/dolios/history.jsonl#L10@2026-12-01T03:30:56Z` (`git_head: 8e78600`).
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `security.gitleaks_config_present` | `false` | — | — | `true` | — |
+| `security.gitleaks_config_present` | `false` | `true` | `false → true` | `true` | met |
+| `security.regex_secret_finding_count` (guard) | `0` | `0` | `0` | stay `0` | met |
+| `ci.success_rate_30d` (guard) | `1.0` | `1.0` | `0` | ≥ `0.90` | met |
+| `ci.median_runtime_seconds` (guard) | `17` | `17` | `0` | small movement OK | met |
 
-- **Did the hypothesis hold?** —
-- **Unexpected movement** in other metrics (intended or otherwise). —
-- **What we learned**, for the next proposal of this kind. —
+The gap `security-2fdc3f14c1` is absent from the post row's `gaps:` array, satisfying the two-condition success threshold.
+
+- **Did the hypothesis hold?** Yes. The primary presence metric flipped as predicted on chunk 1's merge, the gap dropped out of `derive_gaps()` on the same row, and all three guards held flat. The auditor's regex sweep did not self-match on `.gitleaks.toml` — `_walk_source()`'s dotfile filter spared the config file, so no carve-out at `audit.py:295` was needed.
+- **Unexpected movement** in other metrics (intended or otherwise). `ci.workflow_count` moved `1 → 2` with `.github/workflows/gitleaks.yml` added — expected from chunk 2 but not called out in the Measurement plan. `ci.median_runtime_seconds` stayed exactly at `17s` despite the new workflow; the new gitleaks runs are presumably faster than `ci.yml`'s runs but the median over the lookback window hasn't shifted yet. One real finding surfaced in chunk 2's first live run — Claude Code's public OAuth client id in `usage_gate.py` — which the Measurement plan had explicitly pre-authorised as a successful sub-hypothesis falsification; the response was a line-scoped `[[allowlists]]` entry, not weakening the scanner.
+- **What we learned**, for the next proposal of this kind.
+  1. **Org-owned repos break the gitleaks GitHub Action regardless of version.** Memory 0005 called out that `@v2` was dead; mid-execution we discovered that `@v3` *also* fails for DolasDev because the action requires a paid `GITLEAKS_LICENSE` secret for org-owned repos (not just v2). Chunk 2 had to be amended from "pin v3 by SHA" to "download the pinned CLI tarball and verify its sha256." Future secrets-scanner proposals for any DolasDev repo should skip the action entirely from day one; 0005's "update 2026-11-30" now carries the durable version of this.
+  2. **Gitleaks v8 config schema deprecated the singular `[allowlist]` table in favour of `[[allowlists]]`.** The chunk-1 config as proposed used `[allowlist]` (the schema in every pre-2025 guide); it was silently accepted but the deprecation warning on every run was noise. Chunk-2 execution moved to `[[allowlists]]`. Reach for the current upstream schema docs, not legacy blog posts, when writing any config that gets interpreted silently.
+  3. **`[[allowlists]]` `paths` entries exempt the whole file before any other condition is checked** — even with `condition = "AND"`. To scope an allowlist to a single known-safe line, use `regexTarget = "line"` with no `paths` filter. The usage-gate carve-out used this; worth remembering the next time we need to exempt one value without blinding the scanner to the rest of the file.
