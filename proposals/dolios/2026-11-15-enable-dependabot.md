@@ -103,7 +103,7 @@ SECURITY.md single-file-flip pattern: one new YAML file, the metric
 flips, the gap drops out of `derive_gaps()`. No CI wiring, no
 code changes, no new dependencies.
 
-- [ ] **Chunk 1 — Add `.github/dependabot.yml` enabling `github-actions`
+- [x] **Chunk 1 — Add `.github/dependabot.yml` enabling `github-actions`
       and `pip` ecosystems on a weekly schedule, with grouped updates.**
    - Path: **`.github/dependabot.yml`** (not `.yaml`, not
      `dependabot.yml` at repo root). `services/auditor/audit.py:326-329`
