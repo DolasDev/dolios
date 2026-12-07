@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-add-codeowners
-status: proposed
+status: abandoned
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -20,6 +20,8 @@ done:      null
 ---
 
 # Add `.github/CODEOWNERS` to auto-route review requests
+
+> **Decision (human, 2026-12-07, via Matrix): abandoned.** User requested in DM that we reject this
 
 ## Hypothesis
 
