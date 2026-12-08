@@ -97,7 +97,7 @@ single-arm hypothesis.
 
 One execution-PR-sized chunk. One new file, ~40 lines of markdown.
 
-- [ ] **Add `SECURITY.md` at repo root with a reporting channel and SLA.**
+- [x] **Add `SECURITY.md` at repo root with a reporting channel and SLA.**
    - Path: `SECURITY.md` (bare, no `.github/` or `docs/` prefix — the
      auditor matches `repo / "SECURITY.md"` exactly at
      `services/auditor/audit.py:277`, so any other path leaves the metric
