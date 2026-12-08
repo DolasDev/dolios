@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-add-security-md
-status: proposed
+status: approved
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -16,11 +16,13 @@ pitch: >-
   anyone who finds a hole a private reporting path instead of a public
   issue. One file; you'd need to pick the contact address it publishes.
 opened:    2026-11-15
-approved:  null
+approved:  2026-12-08
 done:      null
 ---
 
 # Add a root `SECURITY.md` with a reporting channel and a 90-day SLA
+
+> **Decision (human, 2026-12-08, via Matrix): approved.**
 
 ## Hypothesis
 
