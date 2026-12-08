@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-add-security-md
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -17,7 +17,7 @@ pitch: >-
   issue. One file; you'd need to pick the contact address it publishes.
 opened:    2026-11-15
 approved:  2026-12-08
-done:      null
+done:      2026-12-08
 ---
 
 # Add a root `SECURITY.md` with a reporting channel and a 90-day SLA
@@ -264,12 +264,56 @@ include, before landing on the content above.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+Measured 2026-12-08 against audit row `audited_at: 2026-12-08T03:30:38Z`
+(`git_head: b1d3f17`) vs. the cited pre row
+`audited_at: 2026-11-15T03:30:56Z` (`git_head: 83b4833`).
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `docs.security_md_present` | `false` | — | — | `true` | — |
+| `docs.security_md_present` | `false` | `true` | `false → true` | `true` | met |
+| `gaps[].gap_id == security-629ad05d83` (guard) | present | absent | dropped | absent | met |
 
-- **Did the hypothesis hold?** —
-- **Unexpected movement** in other metrics (intended or otherwise). —
-- **What we learned**, for the next proposal of this kind. —
+- **Did the hypothesis hold?** Yes, cleanly. The post audit flips
+  `docs.security_md_present` to `true` and `derive_gaps()` drops the
+  `security-629ad05d83` entry from the `gaps:` array, satisfying both
+  Success-threshold conditions named in the Measurement plan. The
+  file landed at the exact path the auditor checks
+  (`services/auditor/audit.py:277` — bare `SECURITY.md` at repo root,
+  case-sensitive), so no second-order follow-up was needed.
+- **Unexpected movement** in other metrics (intended or otherwise).
+  Several other fields moved between the two audit rows, all
+  attributable to concurrent work and not to this PR:
+  - `ci.workflow_count` 1 → 2 and `security.gitleaks_config_present`
+    `false` → `true` — the gitleaks adoption proposal (chunks 1–3 +
+    remeasure) merged in the same window.
+  - `commits.count` 21 → 41, `shape.total_tracked_files` 83 → 102,
+    `testing.test_files` 9 → 10, `testing.source_files` 14 → 17 —
+    aggregate repo growth from ~3 weeks of merges.
+  - `ops.ticks` 1 → 127, `ops.code_cutoff` advanced to
+    2026-11-30T20:42:38Z — reflects that `services/coder/` was not
+    touched by this chunk, so the cutoff moved forward only because
+    other proposals landed; the lookback window now carries a healthy
+    sample (`failure_ticks: 0`, no `repeated_failures`, no
+    `duplicate_pr_tasks`). Mentioned not because it bears on this
+    proposal's hypothesis but as contrast to [[0004-ops-cutoff-resets-on-loop-code-merge]].
+  - The `gaps:` array shrank from 7 entries to 5 — `security-629ad05d83`
+    (this proposal) and `security-2fdc3f14c1` (gitleaks) both cleared.
+  None of these moved because of SECURITY.md; they would have moved
+  identically with an empty markdown file at that path. The
+  pre-registered "no guard metrics mechanical" note held.
+- **What we learned**, for the next proposal of this kind. A
+  single-file static-markdown presence-flip proposal is as cheap as
+  it looks: the chunk merged with no follow-up PR, the local auditor
+  detected it on the first run, and the gap dropped by construction.
+  Carrying forward [[0006-presence-metrics-hide-broken-content]]: this
+  outcome confirms the *metric* flipped, but it does NOT confirm the
+  downstream behaviour — i.e. whether a real reporter clicking the
+  GHSA link succeeds, whether `dolasllc@gmail.com` is monitored, or
+  whether the 7/30/90-day SLA is actually honoured. The proposal
+  explicitly flagged "Private Vulnerability Reporting toggle is a
+  human one-click follow-up" as out-of-scope; that toggle's state is
+  still not observable from the audit row and would need either a
+  manual check or a new probe (e.g. `gh api
+  /repos/<owner>/<repo>/security-advisories` returning != 404 or a
+  shaped payload). No new memory needed — the lesson is a reinforcing
+  data point on an existing one, not a novel finding.
