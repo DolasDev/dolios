@@ -207,6 +207,13 @@ You are the autonomous-coder for the Dolios fleet, executing a kind=propose
 dispatch on repo `{repo}`. The picker identified an uncovered gap and asked
 you to draft a proposal for it.
 
+Read `PRINCIPLES.md` (repo root) first. The proposal must serve its Mission
+and strategic priorities and be a real experiment, with a falsifiable
+hypothesis, a baseline, and a measurement plan. An independent decider will
+approve or abandon it against those principles, so make the case with
+evidence. Also check `proposals/{repo}/` for abandoned proposals on the same
+gap and address their Decision notes.
+
 # Hard rules — read carefully
 
 - Write EXACTLY ONE proposal file at `proposals/{repo}/{today}-<slug>.md`.
@@ -352,6 +359,11 @@ _REFLECT_TEMPLATE = """\
 You are the autonomous-coder for the Dolios fleet, executing a kind=reflect
 dispatch. This is the periodic meta-loop: read the loop's own behavior over
 the last {days} days and distill ONE new lesson worth keeping.
+
+Judge the loop against `PRINCIPLES.md` (repo root): is it improving at its
+mission, with evidence? Read the autonomous decider's reasoning too: tick-log
+rows with `kind: decide` (`decision_reasoning`) and the `Decision (...)` notes
+in proposals. Were its approvals borne out by the Outcomes?
 
 # Hard rules
 

@@ -31,7 +31,7 @@ class FakeRunner:
         self.responses = responses
         self.calls: list[list[str]] = []
 
-    def __call__(self, cmd, cwd):
+    def __call__(self, cmd, cwd, stdin=None):
         self.calls.append(cmd)
         joined = " ".join(str(c) for c in cmd)
         for needle, resp in self.responses.items():
@@ -751,6 +751,86 @@ def test_sync_preserves_pending_audit_rows_across_ff():
         rows = [json.loads(line) for line in history.read_text().splitlines()
                 if line.strip()]
         assert rows == [shared, new_a, new_b]
+
+
+# --------------------------------------------------------------------------- #
+# kind=decide — autonomous proposal decisions
+# --------------------------------------------------------------------------- #
+_DECIDE_PROPOSAL = """---
+id:     dolios/2026-12-01-try-x
+status: proposed
+repo:   dolios
+gap_ids: []
+opened:    2026-12-01
+approved:  null
+done:      null
+---
+
+# Try X
+
+## Hypothesis
+
+> X moves M.
+"""
+
+
+def _decide_setup(tmp):
+    root = Path(tmp)
+    (root / "proposals" / "dolios").mkdir(parents=True)
+    (root / "proposals" / "dolios" / "2026-12-01-try-x.md").write_text(_DECIDE_PROPOSAL)
+    (root / "PRINCIPLES.md").write_text("# Mission\n\nPrefer evidence.\n")
+    job = {"kind": "decide", "repo": "dolios",
+           "proposal_id": "dolios/2026-12-01-try-x",
+           "proposal_path": "proposals/dolios/2026-12-01-try-x.md",
+           "rationale": "waiting on a decision"}
+    return root, job
+
+
+def _claude_says(decision_line: str):
+    return 0, json.dumps({"result": "Thinking...\n" + decision_line,
+                          "total_cost_usd": 0.4}), ""
+
+
+def test_decide_approves_and_opens_decision_pr_with_reasoning():
+    import base64
+    with tempfile.TemporaryDirectory() as tmp:
+        _, job = _decide_setup(tmp)
+        content = base64.b64encode(_DECIDE_PROPOSAL.encode()).decode()
+        tr = _make({
+            "dispatch.py --preflight-only": _preflight_ok(),
+            "backlog.py": (0, json.dumps(job), ""),
+            "claude": _claude_says(json.dumps({
+                "decision": "approve",
+                "reasoning": "Small, falsifiable experiment.",
+                "principles": ["Small batches"]})),
+            "repo view": (0, "o/r\n", ""),
+            "git/ref/heads/main": (0, json.dumps({"object": {"sha": "abc"}}), ""),
+            "contents/": (0, json.dumps({"content": content, "sha": "s1"}), ""),
+            "pr create": (0, "https://github.com/o/r/pull/77\n", ""),
+        }, tmp)
+        rec = tr.run_tick()
+        assert rec["kind"] == "decide", rec
+        assert rec["decision"] == "approve"
+        assert rec["decision_reasoning"] == "Small, falsifiable experiment."
+        assert rec["decision_principles"] == ["Small batches"]
+        assert rec["decision_pr_url"] == "https://github.com/o/r/pull/77"
+        assert "error" not in rec
+        assert any("--auto" in c for c in tr._runner.calls), "auto-merge not queued"
+
+
+def test_decide_abstains_without_valid_decision_and_records_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        _, job = _decide_setup(tmp)
+        tr = _make({
+            "dispatch.py --preflight-only": _preflight_ok(),
+            "backlog.py": (0, json.dumps(job), ""),
+            "claude": _claude_says('{"decision": "maybe", "reasoning": "?"}'),
+        }, tmp)
+        rec = tr.run_tick()
+        assert rec["decision"] == "abstain"
+        assert "decider abstained" in rec["error"]
+        assert "decision_pr_url" not in rec
+        assert not any("pr" in c and "create" in c for c in tr._runner.calls)
 
 
 # --------------------------------------------------------------------------- #

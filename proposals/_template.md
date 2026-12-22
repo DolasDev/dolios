@@ -17,8 +17,8 @@ metrics:                      # which metrics from the audit this targets
 frameworks:                   # at least one — see docs/metrics.md
   - "DORA: <capability>"
   - "OpenSSF Scorecard: <check>"
-# pitch: 2–3 plain-English sentences for the human approver, shown verbatim
-# in the morning Matrix digest. What changes, why it matters, effort/risk.
+# pitch: 2–3 plain-English sentences for the decider (and the human skimming).
+# What changes, why it matters, effort/risk.
 # No metric ids or jargon.
 pitch: >-
   <what changes, why it matters, effort/risk>

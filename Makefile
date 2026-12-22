@@ -167,6 +167,8 @@ install-coder-cron:
 	  $(HOME)/.hermes/profiles/autonomous-coder/scripts/dolios-tick.sh
 	@install -m 0755 infra/hermes/scripts/dolios-watchdog.sh \
 	  $(HOME)/.hermes/profiles/autonomous-coder/scripts/dolios-watchdog.sh
+	@install -m 0755 infra/hermes/scripts/dolios-daily-report.sh \
+	  $(HOME)/.hermes/profiles/autonomous-coder/scripts/dolios-daily-report.sh
 	@install -m 0755 infra/hermes/scripts/dolios-approvals-digest.sh \
 	  $(HOME)/.hermes/profiles/autonomous-coder/scripts/dolios-approvals-digest.sh
 	@install -m 0755 infra/hermes/scripts/dolios-approvals.sh \
@@ -181,7 +183,8 @@ install-coder-cron:
 	@echo "  docker compose exec --user hermes hermes-autonomous-coder hermes -p autonomous-coder cron create \\"
 	@echo "    '15 * * * *' --no-agent --script dolios-watchdog.sh \\"
 	@echo "    --name dolios-coder-watchdog --workdir /opt/data/repos/dolios"
-	@echo "and the morning approvals digest (13:00 UTC = 7am Central):"
+	@echo "and the daily progress report (13:00 UTC = 7am Central):"
 	@echo "  docker compose exec --user hermes hermes-autonomous-coder hermes -p autonomous-coder cron create \\"
-	@echo "    '0 13 * * *' --no-agent --script dolios-approvals-digest.sh \\"
-	@echo "    --name dolios-approvals-digest --workdir /opt/data/repos/dolios"
+	@echo "    '0 13 * * *' --no-agent --script dolios-daily-report.sh \\"
+	@echo "    --name dolios-daily-report --workdir /opt/data/repos/dolios"
+	@echo "(the old dolios-approvals-digest cron is superseded; remove it)"

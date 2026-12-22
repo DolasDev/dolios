@@ -39,10 +39,13 @@ done:      null
 
 ### Field semantics
 
-- **`pitch`** — 2–3 plain-English sentences for the human approver. The
-  morning Matrix digest (`services/coder/approvals.py digest`) shows it
-  verbatim; replying `approve <name>` / `park <name>` / `abandon <name>`
-  in that room applies the decision (see `services/coder/README.md`).
+- **`pitch`**: 2–3 plain-English sentences on what changes, why it
+  matters, and the effort and risk. The decider reads it, and so does the
+  human skimming `approvals.py list`. The human can still overrule over
+  Matrix with `abandon <name>` or `park <name>` (see
+  `services/coder/README.md`).
+- **`priority`** (optional): `high` / `normal` / `low`. The picker works
+  `high` first.
 
 - **`id`** — canonical identifier, format `<repo>/<filename-stem>` (no `.md`).
   Written explicitly so renaming the file doesn't orphan execution PRs that
@@ -60,11 +63,11 @@ done:      null
 
 | State | Set by | What it means |
 |---|---|---|
-| `proposed` | the audit + Claude-Code research step | PR opened with the proposal body. Awaits human review. |
-| `approved` | **human** (merging the proposal PR, or replying `approve <name>` to the Matrix digest) | Plan accepted; execution PRs may now be opened against it. |
+| `proposed` | the audit + Claude-Code research step | Proposal merged; waiting on a decision. |
+| `approved` | the **autonomous decider** (`services/coder/decider.py`, judged against [`PRINCIPLES.md`](../PRINCIPLES.md)), or a human over Matrix | Plan accepted; execution PRs may now be opened against it. |
 | `implementing` | the dispatcher (when it opens an execution PR linked to this proposal) | At least one execution PR has been opened (open or in-review). |
 | `done` | the re-measure step (after execution PR(s) merge + follow-up audit) | Outcome row appended to the proposal; status flipped; metrics moved (or didn't — both honest outcomes). |
-| `abandoned` | **human** | Reviewed and decided not to pursue. The reason goes in the file before flipping the status. |
+| `abandoned` | the autonomous decider, or a human (`abandon <name>` also vetoes an approved proposal) | Decided not to pursue. The reason goes in the file's Decision note. |
 
 Status transitions are themselves PRs (the agent never edits `main` directly,
 including its own proposals).
@@ -72,7 +75,7 @@ including its own proposals).
 ## Hard cap: 3 active per repo
 
 The autonomous-coder may have *any number* of proposals in **`proposed`** state
-(the human controls the funnel by approving them). But the **`implementing`**
+(the decider controls the funnel, and the human can veto). But the **`implementing`**
 state is capped at **3 per repo at any one time**, so:
 
 - No more than 3 concurrent open-execution-PR streams against a single repo.
@@ -82,17 +85,17 @@ state is capped at **3 per repo at any one time**, so:
 This came out of the design discussion: small concurrent batch sizes keep
 review load human-scale and let measurement attribute outcomes cleanly.
 
-## Approval = merging the PR
+## Approval = a decision PR
 
-There is no separate "approval" label, no separate workflow, no separate
-button. **Merging the proposal PR onto `main` flips it to `approved`** (the
-status field in the front-matter is updated *in* the merge commit, by the
-human who's merging — or by the agent's follow-up commit before merge,
-matching the human's review comments).
+There is no separate label or button. Approving a proposal means a PR that
+flips its `status:` and adds a `> **Decision (<who>, <date>): …**` note
+under the title. The note explains why and cites the principles relied on.
+These PRs auto-merge on green CI, so every approved plan exists at a
+specific commit on `main`, together with the reasoning that approved it.
 
-This keeps the agent honest: every approved plan exists at a specific commit
-on `main`, citing the specific audit it was generated from, with the
-framework anchor and measurement plan reviewed together.
+Proposals may also set `priority: high` in frontmatter to be worked first.
+That's how human-directed strategic priorities (see `PRINCIPLES.md`) jump
+the FIFO queue.
 
 ## What a proposal looks like
 

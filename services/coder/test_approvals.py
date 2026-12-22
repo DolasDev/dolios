@@ -120,6 +120,18 @@ def test_apply_decision_approve_and_abandon():
         raise AssertionError("re-deciding a non-proposed file must fail")
 
 
+def test_autonomous_decision_label_and_human_veto_of_approval():
+    _, text = proposal("add-codeowners")
+    out = a.apply_decision(text, "approve", "2026-12-22", "Small batch.",
+                           by="autonomous decider")
+    assert "> **Decision (autonomous decider, 2026-12-22): approved.** " \
+           "Small batch." in out
+    # The human can still abandon it after the autonomous approval.
+    vetoed = a.apply_decision(out, "abandon", "2026-12-23", "Not now.")
+    assert "status: abandoned" in vetoed
+    assert "Decision (human, 2026-12-23, via Matrix): abandoned.** Not now." in vetoed
+
+
 # --------------------------------------------------------------------------- #
 # Authorization — the guard that keeps the chat model from acting alone.
 # --------------------------------------------------------------------------- #

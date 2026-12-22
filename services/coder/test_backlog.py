@@ -148,8 +148,9 @@ def test_active_proposal_covers_gap():
                              ("high",   "ci",         "ci-aaa",    "No CI"),
                              ("medium", "compliance", "compl-bbb", "No LICENSE"),
                          ])
+        # `implementing` (legacy) covers without triggering decide/execute.
         _write_proposal(root, "dolios", "2026-05-28-adopt-ci",
-                        status="proposed", gap_ids=["ci-aaa"])
+                        status="implementing", gap_ids=["ci-aaa"])
         bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
         d = b.pick([bl])
         # high-severity gap is covered → fall through to medium.
@@ -386,7 +387,9 @@ def test_reflect_fires_when_no_prior_reflect_and_nothing_else_to_do():
         # ACTIVE_PROPOSAL_STATUSES, blocks propose; no chunks → execute
         # skips; status not approved → remeasure skips).
         # Adjust by adding a second proposal that covers it actively.
-        _write_proposal(root, "dolios", "covering", status="proposed",
+        # (`proposed` would now trigger kind=decide, so use legacy
+        # `implementing`: it covers the gap and fires nothing.)
+        _write_proposal(root, "dolios", "covering", status="implementing",
                         gap_ids=["ci-aaa"])
         bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
         d = b.pick([bl], dolios_root=root)
@@ -485,6 +488,91 @@ def test_main_errors_on_missing_config():
         assert rc == 2
         out = json.loads(buf.getvalue())
         assert out["kind"] == "error"
+
+
+# --------------------------------------------------------------------------- #
+# Decide / priority / in-flight skipping
+# --------------------------------------------------------------------------- #
+def _log_tick(root, **rec):
+    p = root / ".dolios" / "tick-log.jsonl"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    rec.setdefault("ts", time.time())
+    with p.open("a") as fh:
+        fh.write(json.dumps(rec) + "\n")
+
+
+def test_proposed_proposal_picks_decide_before_execute():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+        _write_proposal(root, "dolios", "a-approved", status="approved",
+                        chunks=[("c1", False)])
+        _write_proposal(root, "dolios", "b-pending", status="proposed")
+        bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
+        d = b.pick([bl], dolios_root=root)
+        assert d["kind"] == "decide", d
+        assert d["proposal_path"] == "proposals/dolios/b-pending.md"
+
+
+def test_parked_proposal_is_not_decided():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+        _write_proposal(root, "dolios", "parked-one", status="proposed")
+        (root / ".dolios").mkdir(parents=True, exist_ok=True)
+        (root / ".dolios" / "approvals-state.json").write_text(json.dumps(
+            {"parked": ["proposals/dolios/parked-one.md"]}))
+        _log_tick(root, kind="reflect")  # keep reflect quiet
+        bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
+        d = b.pick([bl], dolios_root=root)
+        assert d["kind"] == "empty", d
+
+
+def test_recently_decided_proposal_is_not_decided_again():
+    """The decision PR may still be merging; main still says `proposed`."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+        _write_proposal(root, "dolios", "x", status="proposed")
+        _log_tick(root, kind="reflect")
+        _log_tick(root, kind="decide", proposal_path="proposals/dolios/x.md",
+                  decision="approve", decision_pr_url="https://x/pull/9")
+        bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
+        d = b.pick([bl], dolios_root=root)
+        assert d["kind"] == "empty", d
+
+
+def test_high_priority_executes_before_older_normal():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+        _write_proposal(root, "dolios", "old-normal", status="approved",
+                        opened="2026-01-01", chunks=[("c1", False)])
+        _write_proposal(root, "dolios", "new-high", status="approved",
+                        opened="2026-12-01", chunks=[("c1", False)])
+        p = root / "proposals" / "dolios" / "new-high.md"
+        p.write_text(p.read_text().replace("status: approved",
+                                           "status: approved\npriority: high", 1))
+        bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
+        d = b.pick([bl], dolios_root=root)
+        assert d["kind"] == "execute" and d["proposal_id"] == "dolios/new-high", d
+
+
+def test_chunk_with_open_pr_is_skipped_for_next_proposal():
+    """A PR held for a human merge must not stall every later tick."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+        _write_proposal(root, "dolios", "stuck", status="approved",
+                        opened="2026-01-01", chunks=[("c1", False)])
+        _write_proposal(root, "dolios", "next", status="approved",
+                        opened="2026-02-01", chunks=[("c1", False)])
+        _log_tick(root, kind="execute", dispatch_error=(
+            "chunk already has a OPEN PR #52 on branch "
+            "'auto/coder/dolios-stuck-chunk-1': https://x/pull/52"))
+        bl = b.build_repo_backlog("dolios", root / "repo", dolios_root=root)
+        d = b.pick([bl], dolios_root=root)
+        assert d["kind"] == "execute" and d["proposal_id"] == "dolios/next", d
 
 
 # --------------------------------------------------------------------------- #

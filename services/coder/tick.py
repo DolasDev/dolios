@@ -158,8 +158,11 @@ class TickRunner:
         self._now = now
 
     @staticmethod
-    def _real_runner(cmd: list[str], cwd: Path) -> tuple[int, str, str]:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    def _real_runner(cmd: list[str], cwd: Path,
+                     stdin: str | None = None) -> tuple[int, str, str]:
+        # `stdin` is used by approvals.open_decision_pr (gh api --input -).
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True,
+                           input=stdin)
         return r.returncode, r.stdout, r.stderr
 
     def _log(self, record: dict) -> None:
@@ -254,6 +257,8 @@ class TickRunner:
                 record["error"] = (au_err or au_out)[-300:]
 
         elif kind == "execute":
+            record["task_id"] = job["task_id"]
+            record["proposal_id"] = job.get("proposal_id")
             ex_rc, ex_out, ex_err = self._runner(
                 [
                     "python3", "services/coder/dispatch.py",
@@ -285,6 +290,9 @@ class TickRunner:
 
         elif kind == "propose":
             self._handle_propose(job, record)
+
+        elif kind == "decide":
+            self._handle_decide(job, record)
 
         elif kind == "remeasure":
             self._handle_remeasure(job, record)
@@ -435,6 +443,52 @@ class TickRunner:
                     fh.write(json.dumps(row) + "\n")
                     if at:
                         existing.add(at)
+
+    # -- kind=decide handler -------------------------------------------- #
+    def _handle_decide(self, job: dict, record: dict) -> None:
+        """Approve or abandon a `proposed` proposal autonomously. decider.py
+        runs an independent claude session against PRINCIPLES.md; the
+        decision lands as an auto-merging PR that edits the proposal (via the
+        GitHub API, so the shared checkout is untouched). The reasoning goes
+        into the tick record and the proposal's Decision note, which is where
+        the daily report gets its "why"."""
+        sys.path.insert(0, str(self.root / "services" / "coder"))
+        try:
+            import approvals as _ap
+            import decider as _dc
+        except ImportError as exc:
+            record["error"] = f"cannot import decider/approvals: {exc}"
+            return
+        path, repo = job.get("proposal_path"), job.get("repo")
+        record["proposal_id"] = job.get("proposal_id")
+        record["proposal_path"] = path
+        if not (path and repo):
+            record["error"] = f"decide job missing repo or proposal_path: {job}"
+            return
+
+        res = _dc.decide(root=self.root, proposal_path=path, repo=repo,
+                         runner=self._runner)
+        verb = res.get("decision")
+        record["decision"] = verb
+        record["decision_reasoning"] = res.get("reasoning", "")
+        record["decision_principles"] = res.get("principles", [])
+        record["cost_usd"] = res.get("cost_usd", 0.0)
+        if verb not in ("approve", "abandon"):
+            record["error"] = f"decider abstained: {res.get('reasoning', '')[:300]}"
+            return
+
+        note = res.get("reasoning", "")
+        if res.get("principles"):
+            note += " Principles: " + "; ".join(res["principles"]) + "."
+        today = time.strftime("%Y-%m-%d", time.gmtime(self._now()))
+        try:
+            text = (self.root / path).read_text(encoding="utf-8")
+            proposal = _ap.load_proposals({path: text})[0]
+            record["decision_pr_url"] = _ap.open_decision_pr(
+                proposal, verb, note, root=self.root, runner=self._runner,
+                today=today, by="autonomous decider")
+        except (OSError, IndexError, RuntimeError, ValueError) as exc:
+            record["error"] = f"decision PR failed: {exc}"[:400]
 
     # -- kind=reflect handler ------------------------------------------- #
     def _handle_reflect(self, job: dict, record: dict) -> None:
