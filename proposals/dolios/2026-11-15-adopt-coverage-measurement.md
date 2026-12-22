@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-adopt-coverage-measurement
-status: proposed
+status: approved
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -17,11 +17,13 @@ pitch: >-
   can improve over time. Three chunks touching CI and the auditor;
   moderate effort, low risk.
 opened:    2026-11-15
-approved:  null
+approved:  2026-12-22
 done:      null
 ---
 
 # Measure test coverage with coverage.py and publish it through CI
+
+> **Decision (autonomous decider, 2026-12-22): approved.** Operationalizes the auditor's own named gap with a falsifiable hypothesis, a baseline, and guard metrics; three PR-sized additive chunks with a token-gated auditor change and a deliberate --fail-under=0 that avoids shipping an unseen threshold. Research correctly rejects pytest-cov (repo runs tests as standalone scripts) and the dogfood clause requires a live audit run, not just unit tests. Main risk — CI runtime inflation or matrix ambiguity — is explicitly guarded with a 25% adverse-rise trigger and an if: matrix.python-version == '3.13' guard. Principles: Mission: every initiative is an experiment; Quality & Testing (DORA Test automation); Small batches; Reversible by default; Fast feedback.
 
 ## Hypothesis
 
