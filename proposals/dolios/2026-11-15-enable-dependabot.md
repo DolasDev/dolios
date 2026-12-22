@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-enable-dependabot
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -12,7 +12,7 @@ frameworks:
   - "OpenSSF Scorecard: Dependency-Update-Tool"
 opened:    2026-11-15
 approved:  2026-11-16
-done:      null
+done:      2026-12-22
 ---
 
 # Enable Dependabot with a grouped, weekly config for github-actions and pip
@@ -360,12 +360,49 @@ weighed the Renovate alternative before settling on Dependabot.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+Re-measured 2026-12-22T22:16:48Z (`git_head: 6013e26`) against the cited
+PRE row `.dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z`.
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `dependencies.dependabot_config` | `false` | — | — | `true` | — |
+| `dependencies.dependabot_config` | `false` | `true` | `false → true` | `true` | **met** |
+| `ci.success_rate_30d` (guard) | `1.0` | `1.0` | `0.0` | `≥ 0.90` | **met** |
+| `commits.count` (guard) | `21` | `45` | `+24` | expected rise | **as expected** |
 
-- **Did the hypothesis hold?** —
-- **Unexpected movement** in other metrics (intended or otherwise). —
-- **What we learned**, for the next proposal of this kind. —
+Gap check: `supply_chain-81adaf8216` is no longer in the post row's
+`gaps:` array — both the metric-flip condition and the gap-absence
+condition of the Measurement plan are satisfied.
+
+- **Did the hypothesis hold?** Yes. The primary metric
+  `dependencies.dependabot_config` flipped `false → true` on the first
+  post-merge audit, and the targeted gap dropped out of
+  `derive_gaps()` as predicted by the AND-condition in
+  `services/auditor/audit.py:606`. One-chunk, one-file-flip execution
+  matched the LICENSE / SECURITY.md shape exactly.
+- **Unexpected movement** in other metrics (intended or otherwise).
+  `commits.count` rose from 21 → 45 over the 90-day window — materially
+  larger than can be attributed to a single Dependabot PR, which means
+  most of the rise is unrelated activity (other merged proposals in the
+  intervening ~5 weeks: the CLAUDE.md onboarding, autonomous-decision
+  loop, PRINCIPLES.md, SECURITY.md). This matches the Measurement
+  plan's note to read any rise here as regime-change activity, not
+  signal. `ci.success_rate_30d` held at 1.0, confirming the "noise
+  flood" risk did not materialise. `security.gitleaks_config_present`
+  flipped to `true` in the same window (sibling proposal landed), but
+  that is unrelated to this proposal's intervention.
+- **What we learned**, for the next proposal of this kind. Presence-flip
+  proposals continue to be the most predictable arm the loop runs:
+  single file, single metric, no CI wiring, outcome known before
+  dispatch. The remaining risk on this class — that the file *exists*
+  but the downstream system silently ignores it — is the subject of
+  memory [[0006-presence-metrics-hide-broken-content]]; this proposal
+  did not instrument a "did GitHub actually open a Dependabot PR?"
+  check, and the audit metric by construction cannot answer that. A
+  follow-up remeasure cadence (not available in the current loop) or
+  a richer non-boolean field in the auditor would close that gap.
+  For now, the Measurement plan's "GitHub opens zero PRs ever"
+  escalation clause carries the operational check — if a maintainer
+  review turns up no grouped PRs in ~7 days and the Dependabot tab
+  reports an error, file a follow-up. No such error was observed at
+  remeasure time; if one surfaces later, it does not invalidate this
+  Outcome — the metric has moved and the gap has dropped.
