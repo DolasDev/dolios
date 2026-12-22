@@ -12,22 +12,29 @@ V1 priority order (highest first — finish what you started before opening new 
      off but no Outcome / `done:` date has been appended yet. Re-audit, write
      Outcome, flip status to done. Highest priority because closing a proposal
      unblocks the implementing-cap slot.
-  3. **execute**   — approved proposal with at least one unchecked Intervention
-     chunk. Picks the FIFO-oldest such proposal (by frontmatter `opened:`).
+  3. **decide**    — a merged `status: proposed` proposal waiting on a decision.
+     `decider.py` (an independent claude session that reads PRINCIPLES.md)
+     approves or abandons it, and records why. Skipped: proposals a human
+     parked, and proposals that already got a decision PR in the last
+     RECENT_WINDOW_S (it's still merging).
+  4. **execute**   — approved proposal with at least one unchecked Intervention
+     chunk. Picks `priority: high` proposals first, then FIFO-oldest by
+     frontmatter `opened:`. Chunks whose PR is already open (e.g. held for a
+     human merge) are skipped so one stuck PR can't stall the whole loop.
      Continuing a chunk on an already-implementing proposal is always allowed;
      starting a brand-new approved one is gated on `effective_implementing
      < 3` per repo (the proposals/README.md cap).
-  4. **propose**   — repo has an uncovered open gap (`gap_id` not referenced by
+  5. **propose**   — repo has an uncovered open gap (`gap_id` not referenced by
      any active proposal). Highest-severity uncovered gap across all repos
      wins; ties broken by repo name → gap area for determinism.
-  5. **reflect**   — no successful `kind=reflect` tick in the last 7 days.
+  6. **reflect**   — no successful `kind=reflect` tick in the last 7 days.
      The meta-loop: dispatch claude to read the loop's own behavior over
      the lookback window (tick-log, ledger, closed proposals) and distill
      one new memory summarizing the most important cross-cutting pattern.
      Lower priority than work-creating kinds — we'd rather make progress
      than reflect on the absence of progress. Only fires when nothing else
      does AND it's been a week since the last one.
-  6. **empty**     — nothing to do this tick.
+  7. **empty**     — nothing to do this tick.
 
 Chunk state lives in the proposal markdown itself (`- [ ]` / `- [x]` checkboxes
 in the `## Intervention` section, parsed by chunks.py). The dispatcher flips
@@ -52,6 +59,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass, field
@@ -82,6 +90,17 @@ SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 # How often kind=reflect is allowed to fire — once per week. The picker
 # walks the tick-log looking for a successful reflect within this window.
 REFLECT_INTERVAL_DAYS = 7
+
+# Frontmatter `priority:` → sort rank (lower first). Absent = normal.
+PRIORITY_RANK = {"high": 0, "normal": 1, "low": 2}
+
+# How far back the picker looks in the tick-log for "already in flight" work:
+# decision PRs that haven't merged yet, and chunks whose PR is still open.
+RECENT_WINDOW_S = 48 * 3600
+
+# Matches the dispatcher's "chunk already has a OPEN PR #52 on branch
+# 'auto/coder/<task_id>'" refusal, so older tick rows without `task_id` count.
+_OPEN_PR_BRANCH_RE = re.compile(r"OPEN PR #\d+ on branch 'auto/coder/([^']+)'")
 
 
 def _now_ts() -> float:
@@ -334,13 +353,81 @@ def _reflect_due(dolios_root: Path, *, days: int = REFLECT_INTERVAL_DAYS) -> boo
     return True  # no reflect entries at all
 
 
+def _recent_ticks(dolios_root: Path, window_s: int = RECENT_WINDOW_S) -> list[dict]:
+    log_path = dolios_root / ".dolios" / "tick-log.jsonl"
+    if not log_path.exists():
+        return []
+    cutoff = _now_ts() - window_s
+    rows = []
+    for line in log_path.read_text(encoding="utf-8").splitlines():
+        try:
+            rec = json.loads(line)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if isinstance(rec, dict) and rec.get("ts", 0) >= cutoff:
+            rows.append(rec)
+    return rows
+
+
+def in_flight(dolios_root: Path) -> dict[str, set[str]]:
+    """What the last RECENT_WINDOW_S of ticks says is already in progress:
+
+    - `decided`: proposal paths that got a decision PR (still auto-merging,
+      so main may still say `proposed`)
+    - `blocked_tasks`: execute task_ids whose PR is already open, e.g. one
+      that touches protected paths and is waiting for a human merge
+    """
+    decided: set[str] = set()
+    blocked: set[str] = set()
+    for rec in _recent_ticks(dolios_root):
+        if rec.get("kind") == "decide" and rec.get("decision_pr_url"):
+            decided.add(rec.get("proposal_path") or "")
+        err = str(rec.get("dispatch_error") or "")
+        if "OPEN PR" in err:
+            m = _OPEN_PR_BRANCH_RE.search(err)
+            if m:
+                blocked.add(m.group(1))
+            elif rec.get("task_id"):
+                blocked.add(rec["task_id"])
+    decided.discard("")
+    return {"decided": decided, "blocked_tasks": blocked}
+
+
+def parked_paths(dolios_root: Path) -> set[str]:
+    """Proposals a human parked over Matrix (`park <name>`); the decider
+    leaves them alone. State lives in .dolios/approvals-state.json."""
+    try:
+        state = json.loads((dolios_root / ".dolios" / "approvals-state.json").read_text())
+    except (OSError, ValueError):
+        return set()
+    return set(state.get("parked", []) or [])
+
+
+def _priority_key(fm: dict) -> tuple:
+    return (PRIORITY_RANK.get(str(fm.get("priority") or "normal").lower(), 1),
+            str(fm.get("opened") or "9999-12-31"), fm.get("id") or "")
+
+
+def _decide_task(b: RepoBacklog, fm: dict) -> dict:
+    proposal_id = fm.get("id", "")
+    return {
+        "kind": "decide",
+        "repo": b.name,
+        "proposal_id": proposal_id,
+        "proposal_path": fm.get("_path"),
+        "rationale": (f"proposal '{proposal_id}' is merged as `proposed` and "
+                      f"waiting on an approve/abandon decision"),
+    }
+
+
 def pick(backlogs: list[RepoBacklog], *,
          dolios_root: Path | None = None) -> dict:
     """V1 priority logic. Returns a dict suitable for `json.dumps`.
 
-    `dolios_root` is used only for the reflect-due check; omit it (or pass
-    None) to skip the reflect kind entirely — useful in tests that don't
-    seed a tick-log."""
+    `dolios_root` is used for the tick-log / approvals-state lookups (reflect
+    due, in-flight decisions and blocked chunks, parked proposals); omit it
+    (or pass None) to skip those — useful in tests that don't seed a
+    tick-log."""
 
     # 1. Audit-due. Deterministic order by repo name.
     for b in sorted(backlogs, key=lambda x: x.name):
@@ -358,8 +445,10 @@ def pick(backlogs: list[RepoBacklog], *,
             if fm.get("done"):
                 continue  # done date set → already closed
             approved.append((b, fm, _proposal_chunks(fm)))
-    approved.sort(key=lambda t: (t[1].get("opened") or "9999-12-31",
-                                 t[1].get("id") or ""))
+    approved.sort(key=lambda t: _priority_key(t[1]))
+
+    flight = (in_flight(dolios_root) if dolios_root is not None
+              else {"decided": set(), "blocked_tasks": set()})
 
     # 2. Remeasure — approved proposal with all chunks done. Closing one frees
     # an implementing-cap slot, so this comes before execute and propose.
@@ -367,7 +456,21 @@ def pick(backlogs: list[RepoBacklog], *,
         if ch.all_chunks_done(chunks):
             return _remeasure_task(b, fm, chunks)
 
-    # 3. Execute — next unchecked chunk in the oldest-opened approved proposal,
+    # 3. Decide — a merged `proposed` proposal waiting on approve/abandon.
+    # Decisions unblock execution and are cheap, so they come before it.
+    parked = parked_paths(dolios_root) if dolios_root is not None else set()
+    pending_decision = [
+        (b, fm) for b in sorted(backlogs, key=lambda x: x.name)
+        for fm in b.proposals
+        if fm.get("status") == "proposed"
+        and fm.get("_path") not in parked
+        and fm.get("_path") not in flight["decided"]
+    ]
+    pending_decision.sort(key=lambda t: _priority_key(t[1]))
+    if pending_decision:
+        return _decide_task(*pending_decision[0])
+
+    # 4. Execute — next unchecked chunk in the oldest-opened approved proposal,
     # respecting the per-repo cap. A proposal that's already in progress
     # (`effective_implementing` True) can continue regardless of cap; a fresh
     # approved-with-no-progress proposal can only START if the repo is under cap.
@@ -375,6 +478,9 @@ def pick(backlogs: list[RepoBacklog], *,
         pending = ch.next_pending_chunk(chunks)
         if pending is None:
             continue
+        task = _execute_task(b, fm, pending, is_first_chunk=False)
+        if task["task_id"] in flight["blocked_tasks"]:
+            continue  # its PR is open (e.g. awaiting a human merge); move on
         already_implementing = effective_implementing(fm, chunks)
         if already_implementing:
             return _execute_task(b, fm, pending, is_first_chunk=False)
@@ -383,7 +489,7 @@ def pick(backlogs: list[RepoBacklog], *,
             return _execute_task(b, fm, pending, is_first_chunk=True)
         # Else: this proposal can't start this tick; try the next one.
 
-    # 4. Propose — highest-severity uncovered gap with room under the cap.
+    # 5. Propose — highest-severity uncovered gap with room under the cap.
     candidates: list[tuple] = []
     for b in sorted(backlogs, key=lambda x: x.name):
         if b.implementing_count >= MAX_IMPLEMENTING_PER_REPO:
@@ -415,7 +521,7 @@ def pick(backlogs: list[RepoBacklog], *,
                           f"covering proposal; under the 3-active cap"),
         }
 
-    # 5. Reflect — only if we have somewhere to check the tick-log AND it's
+    # 6. Reflect — only if we have somewhere to check the tick-log AND it's
     # been long enough since the last reflect. Lower priority than the
     # work-creating kinds, but ahead of empty so a quiet week still produces
     # a learning artifact.
@@ -426,7 +532,7 @@ def pick(backlogs: list[RepoBacklog], *,
                           f"{REFLECT_INTERVAL_DAYS} days; distill one memory"),
         }
 
-    # 6. Quiet tick.
+    # 7. Quiet tick.
     return {
         "kind": "empty",
         "rationale": ("no stale audits; no approved proposals with pending "

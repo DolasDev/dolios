@@ -27,26 +27,39 @@ Runner = Callable[[list[str], Path], "tuple[int, str, str]"]
 
 
 # Paths whose changes need a HUMAN merge even when the auto-reviewer approves.
-# These are the loop's own guardrails and plumbing: letting an LLM-authored,
-# LLM-reviewed PR auto-merge here would let the coder loosen its own controls
-# (dispatcher guardrails, gate, reviewer, cron env, CI that gates auto-merge,
-# the proposal process). The reviewer still reviews; tick.py just doesn't queue
-# auto-merge and pings the human instead. NOT protected on purpose:
-# infra/hermes/memories/ + skills/ (the coder's sanctioned write surface),
-# proposals/<repo>/ (merged proposals stay `proposed` until a human approves).
+#
+# Kept deliberately MINIMAL (2026-12-22, owner's direction: "only protect paths
+# that are entirely necessary so the system has as much freedom as possible").
+# The loop may change its own *direction* freely: the picker (backlog.py), its
+# prompts, the proposal decider, approvals, the auditor, PRINCIPLES.md, the
+# proposal process, employee identity, and the Makefile are all unprotected.
+# What stays protected is the small set of controls that, if the loop
+# loosened them, would let it escape oversight:
+#
+#   - services/usage-gate/       the human's Anthropic capacity comes first
+#   - dispatch.py                allowlist, branch-not-main, PR-not-push, gate
+#   - tick.py                    where approve → auto-merge vs hold is decided
+#   - reviewer.py                this list + the independent PR review
+#   - watchdog.py, report.py     the human's only view of what the loop does
+#   - .github/                   the CI that every auto-merge waits on
+#   - runtime/credential plumbing: cron entry scripts, container image,
+#     init hooks, compose (mounts, env, privileges)
+#
+# Caveat: this is enforced by tick.py, not by GitHub. The loop's token can
+# merge anything, so these controls plus the reviewer are what hold the line.
 PROTECTED_PATH_PREFIXES = (
-    "services/coder/",
     "services/usage-gate/",
+    "services/coder/dispatch.py",
+    "services/coder/tick.py",
+    "services/coder/reviewer.py",
+    "services/coder/watchdog.py",
+    "services/coder/report.py",
+    ".github/",
     "infra/hermes/scripts/",
     "infra/hermes/hooks/",
     "infra/hermes/cont-init.d/",
     "infra/hermes/Dockerfile",
-    "employees/",
-    ".github/",
-    "Makefile",
     "docker-compose.yml",
-    "proposals/README.md",
-    "proposals/_template.md",
 )
 
 
@@ -280,6 +293,8 @@ _REVIEW_PROMPT_TEMPLATE = """You are an independent reviewer for a pull request 
 ```
 
 # Your job
+
+The repo's `PRINCIPLES.md` (mission + engineering principles) is the bar. Read it if the change is a design decision.
 
 Decide ONE of:
 

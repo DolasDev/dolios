@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Human approval of proposals over Matrix (Element).
+"""Proposal decisions: the autonomous decider's write path, plus a human
+override over Matrix (Element).
 
 The loop drafts proposals overnight and merges them as `status: proposed`.
-Only a human may flip a proposal to `approved`. This module lets that human
-do it from their phone:
+Since 2026-12-22 the decider (decider.py, run as tick kind=decide) approves
+or abandons them on its own and writes the decision PR through
+`open_decision_pr(..., by="autonomous decider")`. The human gets a daily
+report (report.py) explaining each decision, and can still overrule it from
+their phone:
 
   digest              Morning Matrix message listing every pending proposal
                       with a plain-English pitch and the reply commands.
@@ -12,8 +16,11 @@ do it from their phone:
   decide <ref> <verb> Apply a human decision: `approve` / `abandon` open a
                       PR that edits the proposal on main (via the GitHub API,
                       never the shared working tree) and queue auto-merge.
-                      `park` hides it from future digests (local state only;
-                      the proposal stays `proposed`, so its gap stays covered).
+                      `abandon` also works on an `approved` proposal: that's
+                      the veto for an autonomous approval.
+                      `park` keeps a `proposed` one away from the decider and
+                      from digests (local state only; the proposal stays
+                      `proposed`, so its gap stays covered).
 
 The chat agent (hermes, local model) runs `decide` when the human asks it to.
 `decide` does not trust the model: before acting it re-reads the Matrix room
@@ -392,18 +399,27 @@ def cmd_list(args, *, root: Path, state_path: Path, runner: Runner, **_) -> int:
 # --------------------------------------------------------------------------- #
 # Decide
 # --------------------------------------------------------------------------- #
-def apply_decision(text: str, verb: str, today: str, note: str | None) -> str:
-    """Flip frontmatter status and insert a Decision note under the title."""
+# Statuses each verb may move a proposal out of. Abandoning an approved
+# proposal is the human veto over an autonomous approval.
+FROM_STATUSES = {"approve": ("proposed",), "abandon": ("proposed", "approved")}
+
+
+def apply_decision(text: str, verb: str, today: str, note: str | None,
+                   by: str = "human") -> str:
+    """Flip frontmatter status and insert a Decision note under the title.
+    `by` names the decider ("human" or "autonomous decider")."""
     new_status = {"approve": "approved", "abandon": "abandoned"}[verb]
-    out, n = re.subn(r"^status:(\s*)proposed\b", rf"status:\g<1>{new_status}",
+    allowed = "|".join(FROM_STATUSES[verb])
+    out, n = re.subn(rf"^status:(\s*)(?:{allowed})\b", rf"status:\g<1>{new_status}",
                      text, count=1, flags=re.M)
     if n != 1:
-        raise ValueError("frontmatter has no `status: proposed`")
+        raise ValueError(f"frontmatter status is not one of: {allowed}")
     if verb == "approve":
         out = re.sub(r"^approved:(\s*)null\b", rf"approved:\g<1>{today}", out,
                      count=1, flags=re.M)
     label = "approved" if verb == "approve" else "abandoned"
-    decision = f"> **Decision (human, {today}, via Matrix): {label}.**"
+    via = ", via Matrix" if by == "human" else ""
+    decision = f"> **Decision ({by}, {today}{via}): {label}.**"
     if note:
         decision += " " + re.sub(r"\s+", " ", note).strip()
     return re.sub(r"(\n---\n\n# [^\n]+\n)", lambda m: m.group(1) + "\n" + decision + "\n",
@@ -424,7 +440,7 @@ def _gh_json(runner: Runner, root: Path, args: list[str],
 
 
 def open_decision_pr(p: dict, verb: str, note: str | None, *, root: Path,
-                     runner: Runner, today: str) -> str:
+                     runner: Runner, today: str, by: str = "human") -> str:
     """Branch + commit + PR + auto-merge, entirely through the GitHub API, so
     the shared working tree (and the tick's sync) are never disturbed."""
     rc, nwo, err = runner(["gh", "repo", "view", "--json", "nameWithOwner",
@@ -434,7 +450,7 @@ def open_decision_pr(p: dict, verb: str, note: str | None, *, root: Path,
     nwo = nwo.strip()
     cur = _gh_json(runner, root, [f"repos/{nwo}/contents/{p['path']}?ref=main"])
     text = base64.b64decode(cur["content"]).decode()
-    new_text = apply_decision(text, verb, today, note)
+    new_text = apply_decision(text, verb, today, note, by=by)
     head = _gh_json(runner, root, [f"repos/{nwo}/git/ref/heads/main"])["object"]["sha"]
     branch = f"proposal/{verb}-{p['slug']}-{int(time.time())}"
     _gh_json(runner, root, [f"repos/{nwo}/git/refs", "-X", "POST",
@@ -446,15 +462,15 @@ def open_decision_pr(p: dict, verb: str, note: str | None, *, root: Path,
         _gh_json(runner, root, [f"repos/{nwo}/contents/{p['path']}", "-X", "PUT"],
                  stdin=json.dumps({
                      "message": f"proposal({p['repo']}): {label} {p['slug']}\n\n"
-                                f"Human decision sent over Matrix.",
+                                f"Decision by {by}.",
                      "content": base64.b64encode(new_text.encode()).decode(),
                      "sha": cur["sha"], "branch": branch,
                  }))
         rc, url, err = runner(["gh", "pr", "create", "--repo", nwo, "--base", "main",
                                "--head", branch,
                                "--title", f"proposal({p['repo']}): {label} {p['slug']}",
-                               "--body", f"Human decision ({verb}) sent over Matrix for "
-                                         f"`{p['path']}`." + (f"\n\nNote: {note}" if note else "")],
+                               "--body", f"Decision ({verb}) by {by} for "
+                                         f"`{p['path']}`." + (f"\n\n{note}" if note else "")],
                                root)
         if rc != 0:
             raise RuntimeError(f"gh pr create failed: {(err or url).strip()[:300]}")
@@ -479,8 +495,10 @@ def cmd_decide(args, *, root: Path, state_path: Path, runner: Runner,
     if not p:
         print(f"ERROR: {err}")
         return 2
-    if p["status"] != "proposed":
-        print(f"ERROR: `{p['slug']}` is `{p['status']}`, not `proposed` — nothing to do")
+    ok_from = FROM_STATUSES.get(verb, ("proposed",))
+    if p["status"] not in ok_from:
+        print(f"ERROR: `{p['slug']}` is `{p['status']}`; `{verb}` needs "
+              f"{' or '.join(ok_from)} — nothing to do")
         return 2
     if matrix is None:
         print("ERROR: Matrix env missing — cannot verify the human's command "

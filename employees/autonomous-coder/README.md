@@ -1,12 +1,17 @@
 # Employee: autonomous-coder
 
-**Role:** supervisor that spends *spare* Anthropic capacity on backlog
-engineering across the Dolios apps. The local model orchestrates; Claude Code
-does the actual coding. Work lands as PRs, never direct pushes to `main`.
+**Role:** spends *spare* Anthropic capacity on backlog engineering across
+the Dolios apps, working toward the Mission in
+[`PRINCIPLES.md`](../../PRINCIPLES.md). Deterministic code (`tick.py`)
+orchestrates. Claude Code does the engineering, reviews PRs, and decides
+proposals. The local model is the Matrix chat agent; whether it earns a
+bigger role is an open experiment
+(`proposals/dolios/2026-12-22-local-model-utilization.md`). Work lands as
+PRs, never direct pushes to `main`.
 
 - **Identity:** [`SOUL.md`](SOUL.md)
-- **Model:** local `qwen3.6:35b-a3b` on dolo-llm (supervisor). OpenRouter
-  fallback available once a key is set (Phase 1).
+- **Model:** local `qwen3.6:35b-a3b` on dolo-llm (chat agent). No fallback,
+  by design ($0 marginal API spend; see `config.yaml`).
 - **Capacity gate:** [`services/usage-gate/`](../../services/usage-gate/) — run
   before every dispatch.
 
