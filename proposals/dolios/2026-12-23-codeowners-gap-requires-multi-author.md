@@ -89,7 +89,7 @@ Non-metric context, for the Decision note:
 
 Single chunk. One execution PR, one source file + its test.
 
-- [ ] **Gate the CODEOWNERS gap on `distinct_authors > 1`** — in
+- [x] **Gate the CODEOWNERS gap on `distinct_authors > 1`** — in
   `services/auditor/audit.py`, the `derive_gaps` branch at the current
   line ~546 reads:
 
