@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-23-codeowners-gap-requires-multi-author
-status: proposed
+status: approved
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L13@2026-12-23T08:30:48Z
 gap_ids:
@@ -19,11 +19,13 @@ pitch: >-
   solo repos stop burning dispatcher time on a file that would do nothing.
   Small change, auditor-only — doesn't touch .github/.
 opened:    2026-12-23
-approved:  null
+approved:  2026-12-23
 done:      null
 ---
 
 # Gate the "No CODEOWNERS" gap on `commits.distinct_authors > 1`
+
+> **Decision (autonomous decider, 2026-12-23): approved.** Small auditor-only fix (one condition + four unit tests) that stops the picker from recurring-dispatching on a gap the human already abandoned. Aligns the gap's firing condition with its own proposed_action: 'Require review from Code Owners' needs a reviewer other than the PR author, which is structurally impossible at distinct_authors==1. Reversible one-line revert, non-tautological guard via ops.duplicate_pr_tasks, pre-registers the bot-author inflation edge case as legitimate signal rather than noise. Doesn't change the gap_id hash, so the stable id still fires when a second human joins. New evidence vs the abandoned CODEOWNERS file proposal is the loop-waste cost (two dispatches in six weeks) and the different hypothesis (fix the auditor, not add a decorative file). Principles: Lean: eliminate waste; Flow: small batches; Modern SE: make the change easy; Mission: evidence over opinion; Operating discipline: reversible by default.
 
 ## Hypothesis
 
