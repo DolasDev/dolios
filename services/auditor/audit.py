@@ -543,13 +543,19 @@ def derive_gaps(metrics: dict) -> list[dict]:
             "proposed_action": "Add SECURITY.md naming a reporting channel and a response SLA.",
         })
 
-    if not docs["codeowners_present"]:
+    distinct_authors = metrics["commits"].get("distinct_authors", 0)
+    if not docs["codeowners_present"] and distinct_authors > 1:
         gaps.append({
             "area": "review",
             "severity": "low",
             "frameworks": ["DORA: Streamlining change approval"],
             "summary": "No CODEOWNERS",
-            "detail": "Review-routing relies on humans remembering who to ask.",
+            "detail": (
+                f"Repo has {distinct_authors} distinct commit authors in the "
+                f"last {metrics['commits'].get('lookback_days', 90)} days but "
+                "no CODEOWNERS routing — reviewers are assigned by whoever "
+                "the PR author remembers to ping."
+            ),
             "proposed_action": (
                 "Add CODEOWNERS once CI is in place and required-reviews can enforce it."
             ),

@@ -318,6 +318,7 @@ def test_derive_gaps_adds_test_reliability_gap_below_threshold():
         },
         "testing": {"coverage_measured": True},
         "dependencies": {"dependabot_config": True, "renovate_config": False},
+        "commits": {"count": 1, "distinct_authors": 1, "lookback_days": 90},
     }
     gaps = a.derive_gaps(metrics)
     reliability = [g for g in gaps if "Test reliability" in " ".join(g.get("frameworks", []))]
@@ -344,6 +345,7 @@ def _clean_metrics(**over):
                  "codeowners_present": True},
         "testing": {"coverage_measured": True},
         "dependencies": {"dependabot_config": True, "renovate_config": False},
+        "commits": {"count": 1, "distinct_authors": 1, "lookback_days": 90},
     }
     m.update(over)
     return m
@@ -419,6 +421,40 @@ def test_ci_not_observed_on_prs_is_a_gap_only_when_measured_false():
                 if g["summary"] == "CI runs not observed on pull requests"]
     assert len(ci_gaps(False)) == 1
     assert not ci_gaps(True) and not ci_gaps(None)
+
+
+def _codeowners_gaps(metrics):
+    return [g for g in a.derive_gaps(metrics) if g["summary"] == "No CODEOWNERS"]
+
+
+def test_codeowners_gap_absent_for_solo_author_repo():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 3, "distinct_authors": 1, "lookback_days": 90}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+def test_codeowners_gap_present_for_multi_author_repo_and_detail_names_count():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    gaps = _codeowners_gaps(_clean_metrics(docs=docs, commits=commits))
+    assert len(gaps) == 1
+    assert "2 distinct commit authors" in gaps[0]["detail"]
+
+
+def test_codeowners_gap_absent_when_file_present_even_with_multi_author():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": True}
+    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+def test_codeowners_gap_absent_when_commits_lack_distinct_authors():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 0, "note": "no commits in lookback window or not a git repo"}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
 
 
 # --------------------------------------------------------------------------- #
