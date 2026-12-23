@@ -113,7 +113,7 @@ prior run is premature.
 One execution-PR-sized chunk. The gap is a single-file add on a live-CI
 repo; no reason to spread it.
 
-- [ ] **Chunk 1 — Add `.github/workflows/scorecard.yml` using
+- [x] **Chunk 1 — Add `.github/workflows/scorecard.yml` using
       `ossf/scorecard-action@v2.5.0`, pinned by commit SHA.**
    - Path: **`.github/workflows/scorecard.yml`** (exact —
      `services/auditor/audit.py:310` does a bare
