@@ -139,6 +139,17 @@ pre-commit install
 pre-commit run --all-files   # first-time sanity sweep
 ```
 
+`make coverage` runs the test suite under
+[coverage.py](https://coverage.readthedocs.io/) and writes `coverage.json` +
+`coverage.xml` at the repo root (both gitignored). The `pyproject.toml`
+`[tool.coverage.*]` blocks hold the config. Install the dev dep directly
+(the repo intentionally has no `[project]` table yet):
+
+```sh
+pip install 'coverage>=7.6'
+make coverage
+```
+
 ## Layout
 
 ```

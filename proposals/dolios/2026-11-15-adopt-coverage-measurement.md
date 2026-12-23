@@ -90,7 +90,7 @@ umbrella).
 
 ## Intervention
 
-- [ ] **Chunk 1 — Add `coverage.py` locally with a `make coverage` target.**
+- [x] **Chunk 1 — Add `coverage.py` locally with a `make coverage` target.**
   (a) Add a `[project.optional-dependencies].dev = ["coverage>=7.6"]` (or
   similar, matching whatever the repo convention evolves to —
   `pyproject.toml` currently only has `[tool.ruff]` blocks, so this chunk
