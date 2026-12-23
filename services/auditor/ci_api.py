@@ -55,10 +55,15 @@ def parse_origin(url: str) -> tuple[str, str] | None:
 
 
 def _fetch_runs(owner: str, repo: str, *, token: str, per_page: int = 100) -> dict:
-    """GET one page of actions/runs filtered to the main branch."""
+    """GET one page of actions/runs across all branches.
+
+    Per-event classification (e.g. `pull_request` vs `push`) is applied in
+    `_compute`; filtering here by `branch=main` would hide PR-triggered runs
+    whose `head_branch` is the PR's head ref, not `main`.
+    """
     url = (
         f"{GH_API}/repos/{owner}/{repo}/actions/runs"
-        f"?branch=main&per_page={per_page}"
+        f"?per_page={per_page}"
     )
     req = urllib.request.Request(
         url,
