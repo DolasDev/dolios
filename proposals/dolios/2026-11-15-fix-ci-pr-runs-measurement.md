@@ -82,7 +82,7 @@ the API.
 
 ## Intervention
 
-- [ ] **Drop the `?branch=main` filter in `_fetch_runs`** — in
+- [x] **Drop the `?branch=main` filter in `_fetch_runs`** — in
   `services/auditor/ci_api.py`, change the request URL from
   `…/actions/runs?branch=main&per_page=100` to
   `…/actions/runs?per_page=100`. Update the docstring to drop the
