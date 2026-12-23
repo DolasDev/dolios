@@ -24,6 +24,8 @@ env/
 .ruff_cache/
 .coverage
 .coverage.*
+coverage.json
+coverage.xml
 htmlcov/
 .tox/
 
