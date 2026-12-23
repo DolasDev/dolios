@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-23-codeowners-gap-requires-multi-author
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L13@2026-12-23T08:30:48Z
 gap_ids:
@@ -20,7 +20,7 @@ pitch: >-
   Small change, auditor-only — doesn't touch .github/.
 opened:    2026-12-23
 approved:  2026-12-23
-done:      null
+done:      2026-12-23
 ---
 
 # Gate the "No CODEOWNERS" gap on `commits.distinct_authors > 1`
@@ -317,13 +317,64 @@ when it does fire.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+Re-measured against audit row `.dolios/metrics/dolios/history.jsonl#L14@2026-12-23T10:30:37Z`
+(`git_head: 2a893f57`), after chunk-1 (PR #72) merged.
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `gaps[gap_id=review-e401f3007f]` presence | present | _(tbd)_ | _(tbd)_ | absent | _(tbd)_ |
-| `ops.duplicate_pr_tasks` *(guard)* | `[]` | _(tbd)_ | _(tbd)_ | no new `propose-review-*` | _(tbd)_ |
+| `gaps[gap_id=review-e401f3007f]` presence | present | **absent** | present → absent | absent | **met** |
+| `ops.duplicate_pr_tasks` *(guard)* | `[]` | `[]` | unchanged | no new `propose-review-*` | **inconclusive** (ops.ticks==2, below ≥3 floor) |
 
-- **Did the hypothesis hold?** _(tbd)_
-- **Unexpected movement** in other metrics (intended or otherwise). _(tbd)_
-- **What we learned**, for the next proposal of this kind. _(tbd)_
+- **Did the hypothesis hold?** **Partially — primary met, guard
+  inconclusive.** The `review-e401f3007f` gap is absent from the POST
+  audit row's `gaps:` array, exactly as predicted — the auditor now
+  suppresses it because `commits.distinct_authors == 1`. The
+  `ops.duplicate_pr_tasks` guard reads `[]`, but the pre-registered
+  inconclusive floor (≥3 post-cutoff ticks, per memory
+  [[0004-ops-cutoff-resets-on-loop-code-merge]]) is not met —
+  `ops.ticks == 2` in the POST row. So we can't yet say the picker has
+  stopped re-dispatching; we can only say nothing has shown up in the
+  2 ticks observed so far. The next weekly audit should resolve this.
+- **Unexpected movement:** `ops.code_cutoff` reset from
+  `2026-12-22T19:24:16Z` (PRE) to `2026-12-23T09:06:55Z` (POST). The
+  Measurement plan asserted this would **not** happen because the
+  chunk itself only touches `services/auditor/` (not in
+  `OPS_CODE_PATHS`). That was true of the chunk, but **not of the
+  propose PR that preceded it (#70, commit `96f1367`)**: the propose
+  dispatcher wrote a new memory file at
+  `infra/hermes/memories/0008-auditor-side-fix-for-rejected-gaps.md`,
+  and `infra/hermes` IS in `OPS_CODE_PATHS`. Result: the cutoff moved
+  to the propose-PR merge time, not to the chunk merge time, and the
+  14-day ops window was reset to only ~1.5h of history at remeasure
+  time. The guard was therefore inconclusive by construction. Context
+  metrics all unchanged: `commits.distinct_authors` remains `1`;
+  `commits.count` 50 → 54 (the 4 merges since PRE); `ci.success_rate_30d`
+  0.976 → 0.98; everything else noise-level.
+- **What we learned:**
+  1. The non-tautological guard worked *in principle*: we caught that
+     "metric moved because we wrote the code" is weak evidence, and
+     specifically asked an operational signal to confirm. It's just
+     that the signal is uninformative at the natural remeasure
+     moment. Future `ops.*`-guarded proposals should either (a)
+     require a *delayed* remeasure (new dispatcher capability), or
+     (b) treat the first-remeasure guard reading as expected-noisy
+     and instead rely on the next *weekly* audit to resolve it.
+  2. **Memory [[0004]] was incomplete.** It names chunks that modify
+     `OPS_CODE_PATHS` as the resetting event. But the propose PR
+     itself — which lands *before* any chunk and routinely writes a
+     new file under `infra/hermes/memories/` — is usually also in
+     `OPS_CODE_PATHS` by construction. Any proposal that includes a
+     memory write resets `ops.code_cutoff` at propose-PR merge time,
+     not at chunk merge time. Updated this as a new memory.
+  3. The auditor-side fix pattern ([[0008]]) worked end-to-end in
+     under a day: one proposal, one chunk, one PR, metric flipped as
+     predicted. This is a cleaner payoff than the "add a decorative
+     file" variants of recent weeks and reinforces the memory 0008
+     rule — fix the auditor's firing condition when the human
+     rejects the gap, not the file.
+  4. The `distinct_authors == 1` oscillation risk pre-registered in
+     the falsifiability clause has not materialised yet. Dependabot
+     is configured but hasn't opened any merge-authoring PRs yet; if
+     it does, the gap will re-fire (per the author-inflation risk
+     logged in §Effort & risk item 2) and that will be *legitimate
+     signal*, not a bug.
