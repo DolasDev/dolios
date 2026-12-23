@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-adopt-openssf-scorecard-workflow
-status: proposed
+status: approved
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -17,11 +17,13 @@ pitch: >-
   audit checks with one trend line. One workflow file, but it publishes a
   public score and needs your merge (.github/).
 opened:    2026-11-15
-approved:  null
+approved:  2026-12-23
 done:      null
 ---
 
 # Adopt the official OpenSSF Scorecard GitHub Actions workflow
+
+> **Decision (autonomous decider, 2026-12-23): approved.** Textbook presence-flip experiment in the same low-risk shape that LICENSE, SECURITY.md, gitleaks, and Dependabot all executed cleanly: one file, one metric, one chunk, reversible. The proposal verifies the exact auditor paths (audit.py:310, :596), pins all actions by SHA including the current v2.5.0 that avoids the dead-Node-20 trap, requires a green first run as the content check (addressing the presence-metric-hides-broken-content class), and names realistic falsifiers plus triage paths. The main risk — a red first run from missing permissions on api.scorecard.dev or a Scorecard probe — is explicitly anticipated and handled. Principles: Small batches; Fast feedback; Security shift-left / secure by default; Surface bad news early; Mission: every initiative is an experiment.
 
 ## Hypothesis
 
