@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-fix-ci-pr-runs-measurement
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -14,7 +14,7 @@ frameworks:
   - "OpenSSF Scorecard: CI-Tests"
 opened:    2026-11-15
 approved:  2026-11-16
-done:      null
+done:      2026-12-23
 ---
 
 # Drop the `branch=main` filter so the auditor can see PR-triggered CI runs
@@ -211,10 +211,63 @@ neither does).
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+Post audit: `.dolios/metrics/dolios/history.jsonl` line 13
+(`audited_at: 2026-12-23T08:30:48Z`, `git_head: 1ef55d9…`).
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `ci.test_runs_on_pr` | `false` | | | `true` | |
-| `ci.median_runtime_seconds` *(guard)* | `17` | | | no adverse >25% rise | |
-| `ci.success_rate_30d` *(guard)* | `1.0` | | | `>= 0.80` | |
+| `ci.test_runs_on_pr` | `false` | `true` | `false → true` | `true` | met |
+| `ci.median_runtime_seconds` *(guard)* | `17` | `18` | `+1` (+5.9%) | no adverse >25% rise | met |
+| `ci.success_rate_30d` *(guard)* | `1.0` | `0.976` | `-0.024` | `>= 0.80` | met |
+
+### Did the hypothesis hold?
+
+Yes. The metric moved from `false` to `true` in the first post-merge
+audit, and both guards stayed inside their declared thresholds. The
+primary mechanism named in the hypothesis — the `?branch=main` filter
+excluding `pull_request`-event runs because their `head_branch` is the
+PR's head ref, not `main` — was the correct diagnosis. No fallback
+scenarios (pagination, cutoff_lookback, token scope) were exercised.
+
+### Unexpected movement
+
+- `ci.success_rate_30d` dropped from a clean `1.0` to `0.976`. This is
+  *expected* in direction — including PR runs now surfaces early-iteration
+  failures that force-pushes previously hid from the push-to-main-only
+  view — but worth naming: the pre-fix `1.0` was overstating our true
+  CI health. The new `0.976` is a more honest reading, not a regression.
+  Well inside the `>= 0.80` floor.
+- `ci.workflow_count` is now `2` (gitleaks.yml landed in the interval
+  via `proposals/dolios/2026-11-15-adopt-gitleaks-secrets-scanner.md`).
+  Not a metric this proposal targeted, but worth noting as context for
+  the slight runtime uptick: the `median_runtime_seconds` is now
+  aggregating across two workflows rather than one, which likely
+  contributes to the `+1s` move in addition to the PR-inclusion effect.
+- A second `ops.*` note: `ops.ticks == 12` in the post row with
+  `code_cutoff: 2026-12-22T19:24:16Z`, which is this proposal's own
+  chunk-1 merge. Per memory [[0004-ops-cutoff-resets-on-loop-code-merge]]
+  the zero-tick trap doesn't apply here because this proposal's metrics
+  are `ci.*`, not `ops.*`, but the post row happens to show a healthy
+  non-zero tick count anyway.
+
+### What we learned
+
+- **The diagnosis in memory [[0003-gh-actions-api-branch-filter-hides-pr-runs]]
+  was confirmed end-to-end.** The fix was exactly the two-character URL
+  edit the memory predicted, and the URL-assertion test from the
+  Intervention section is now protecting against regression.
+- **"Honest `0.976` beats dishonest `1.0`."** Removing a filter can look
+  like a regression on a success-rate metric when it's actually an
+  accuracy improvement. This is the inverse of the usual presence-metric
+  trap (memory [[0006-presence-metrics-hide-broken-content]]): there,
+  the metric claimed success the artefact didn't earn; here, the metric
+  was *under*-claiming failure that was already happening. Reviewers
+  evaluating the post row should check whether a guard move reflects
+  the system actually changing or the measurement getting more faithful.
+- **`median_runtime_seconds` and `success_rate_30d` are now mixed-event
+  aggregates.** They sum push-to-main and pull_request runs together.
+  For this repo and the current page-size regime that's fine, but a
+  future proposal that wants to compare "push-to-main CI health" vs
+  "PR CI health" separately will need memory 0003's Option 2 (two
+  calls, merge) or an auditor-side split by event. Not worth doing
+  speculatively.
