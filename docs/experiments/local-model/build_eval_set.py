@@ -11,7 +11,8 @@ Claude to do:
                             `review_reasoning` that Claude returned.
   2. `proposal_decision`  — one entry per proposal file in `proposals/dolios/`
                             that carries a `Decision (...)` note. Prompt is
-                            `decider.compose_prompt`. Gold is the human's
+                            `decider.compose_prompt` over the proposal's
+                            pre-decision text (see `pre_decision_text`). Gold is the human's
                             approved/abandoned verdict.
   3. `failure_triage`     — one entry per *distinct* tick-failure signature
                             (`watchdog.failure_signature`). Prompt asks the
@@ -40,7 +41,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "eval_set.jsonl"
 TICK_LOG = ROOT / ".dolios" / "tick-log.jsonl"
-PROPOSALS_DIR = ROOT / "proposals" / "dolios"
 
 # Make reviewer/decider importable so the eval-set prompts are byte-identical
 # to what the loop actually sends.
@@ -147,11 +147,34 @@ def _extract_decision(text: str) -> tuple[str, str] | None:
     return None
 
 
-def build_proposal_decision_entries() -> list[dict]:
-    """One entry per proposal file that carries a `Decision (...)` note."""
+def pre_decision_text(text: str) -> str:
+    """The proposal as the decider saw it: no verdict, no progress, no result.
+
+    Files on main carry the answer (Decision note, `status:`, ticked boxes,
+    Outcome), so a prompt built from them as-is lets a model score well by
+    copying."""
+    import re
+    text = re.sub(r"^status:.*$", "status: proposed", text, count=1, flags=re.M)
+    text = re.sub(r"^(approved|done):(\s*).*$", r"\1:\2null", text, flags=re.M)
+    text = re.sub(r"^> \*\*Decision \([^\n]*\n(?:>[^\n]*\n)*\n?", "", text, flags=re.M)
+    text = re.sub(r"^(\s*- )\[[xX]\]", r"\1[ ]", text, flags=re.M)
+    return re.sub(r"^## Outcome\b.*?(?=^## |\Z)", "## Outcome\n\n> TBD\n\n", text,
+                  flags=re.M | re.S)
+
+
+def build_proposal_decision_entries(root: Path = ROOT) -> list[dict]:
+    """One entry per proposal file that carries a `Decision (...)` note.
+
+    Each prompt is composed from a scratch copy of the proposals where the
+    target is reset to its pre-decision text, so the answer can't leak through
+    the proposal body or the recent-outcomes section. Other proposals keep
+    their current state."""
+    import shutil
+    import tempfile
+
     import decider  # type: ignore
     entries: list[dict] = []
-    for path in sorted(PROPOSALS_DIR.glob("*.md")):
+    for path in sorted((root / "proposals" / "dolios").glob("*.md")):
         if path.name.startswith("_"):
             continue
         text = path.read_text(encoding="utf-8")
@@ -159,8 +182,13 @@ def build_proposal_decision_entries() -> list[dict]:
         if parsed is None:
             continue
         verdict, full = parsed
-        rel = path.relative_to(ROOT).as_posix()
-        prompt = decider.compose_prompt(root=ROOT, proposal_path=rel, repo="dolios")
+        rel = path.relative_to(root).as_posix()
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch = Path(tmp)
+            shutil.copytree(root / "proposals", scratch / "proposals")
+            shutil.copy(root / "PRINCIPLES.md", scratch / "PRINCIPLES.md")
+            (scratch / rel).write_text(pre_decision_text(text), encoding="utf-8")
+            prompt = decider.compose_prompt(root=scratch, proposal_path=rel, repo="dolios")
         entries.append({
             "id": f"proposal-decision-{path.stem}",
             "task_type": "proposal_decision",

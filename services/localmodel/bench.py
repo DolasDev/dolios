@@ -46,7 +46,7 @@ lands even if the eval set still needs curation.
       "entries": [
         {"id": "...", "task_type": "...", "latency_s": 12.3,
          "tokens_per_second": 11.8, "eval_tokens": 145, "prompt_tokens": 2018,
-         "response_tail": "...}", "ok": true, "error": null}
+         "response": "...", "response_tail": "...}", "ok": true, "error": null}
       ]
     }
 
@@ -83,8 +83,8 @@ from typing import Any
 
 DEFAULT_BASE_URL = "http://dolo-llm:11434"
 DEFAULT_TIMEOUT_S = 180
-# Keep the response tail in the per-entry record short so a 44-entry results
-# file stays small and reviewable in `git diff`.
+# Short tail for skimming in `git diff`; the full `response` sits next to it
+# because agreement is scored offline from the results file.
 RESPONSE_TAIL_CHARS = 400
 
 
@@ -176,6 +176,7 @@ def run_entry(entry: dict, *, base_url: str, model: str, timeout_s: int,
         "tokens_per_second": None,
         "eval_tokens": None,
         "prompt_tokens": None,
+        "response": None,
         "response_tail": None,
         "error": None,
     }
@@ -215,6 +216,7 @@ def run_entry(entry: dict, *, base_url: str, model: str, timeout_s: int,
         "tokens_per_second": round(tps, 2) if tps is not None else None,
         "eval_tokens": eval_count,
         "prompt_tokens": resp.get("prompt_eval_count"),
+        "response": response_text or None,
         "response_tail": response_text[-RESPONSE_TAIL_CHARS:] if response_text else None,
     })
     if not response_text:

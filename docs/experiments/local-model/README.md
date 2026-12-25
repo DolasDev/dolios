@@ -62,6 +62,15 @@ offline without re-running the model.
   the watchdog's stable kind label (e.g. `sync_error`, `hold`,
   `audit`) — chunk 2 can score the model's free-text label against it.
 
+- **The first results file can't be used for agreement.** It was run before
+  two fixes: `proposal_decision` prompts contained their own verdict, and
+  only the last 400 characters of each response were kept. Its latency,
+  tokens/s, error and availability numbers still stand (n = 12). Chunk 2
+  must do a fresh run and score that.
+- **Proposal prompts are reconstructed.** The target proposal is reset to its
+  pre-decision text, but the other proposals listed in the prompt show their
+  current state, not their state on the day of the decision.
+
 ## Reproducibility
 
 The eval set is a build artefact, not source: rerun `build_eval_set.py`

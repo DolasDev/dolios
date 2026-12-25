@@ -151,6 +151,8 @@ def test_run_entry_response_tail_truncated():
                       timeout_s=60, http_client=http, clock=lambda: next(ticks))
     assert rec["ok"] is True
     assert len(rec["response_tail"]) == b.RESPONSE_TAIL_CHARS
+    # Offline agreement scoring needs the whole answer, not just the tail.
+    assert rec["response"] == long
 
 
 # --------------------------------------------------------------------------- #
