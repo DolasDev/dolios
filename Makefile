@@ -19,7 +19,8 @@ SWITCH := ./infra/gpu-stack.sh
         backlog-next backlog-test chunks-test \
         tick tick-test prompts-test install-coder-cron ask ask-q \
         localmodel-test \
-        matrix-up matrix-up-register matrix-logs matrix-down
+        matrix-up matrix-up-register matrix-logs matrix-down \
+        coverage
 
 up:
 	docker compose up -d
@@ -101,6 +102,31 @@ audit-gaps:
 
 audit-test:
 	@cd services/auditor && python3 test_audit.py
+
+# Run the full test suite under coverage.py. Each services/<svc>/test_*.py is
+# invoked from its own service dir (the tests import sibling modules by bare
+# name), with COVERAGE_FILE pinned to the repo-root `.coverage` so parallel
+# writes all land in one place. `coverage combine` merges them; coverage json
+# + xml are written at the repo root (both gitignored); `coverage report`
+# prints to stdout. --fail-under=0 is deliberate: we don't ship a threshold
+# until we've seen a real baseline — the follow-up proposal raises it.
+coverage:
+	@rm -f .coverage .coverage.* coverage.json coverage.xml
+	@export COVERAGE_FILE=$(CURDIR)/.coverage; \
+	 RCFILE=$(CURDIR)/pyproject.toml; \
+	 rc=0; \
+	 for svc in services/auditor services/usage-gate services/coder; do \
+	   for t in $$svc/test_*.py; do \
+	     [ -f "$$t" ] || continue; \
+	     echo "== $$t"; \
+	     (cd $$svc && python3 -m coverage run --rcfile=$$RCFILE --append $$(basename $$t)) || rc=1; \
+	   done; \
+	 done; \
+	 python3 -m coverage combine --rcfile=$$RCFILE 2>/dev/null || true; \
+	 python3 -m coverage json --rcfile=$$RCFILE -o coverage.json; \
+	 python3 -m coverage xml  --rcfile=$$RCFILE -o coverage.xml; \
+	 python3 -m coverage report --rcfile=$$RCFILE --fail-under=0 || rc=$$?; \
+	 exit $$rc
 
 # Deterministic priority picker — what the supervisor cron runs each tick.
 # Emits JSON: kind ∈ {audit, propose, empty, error}. See services/coder/backlog.py.

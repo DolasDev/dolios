@@ -224,6 +224,50 @@ def test_gh_ci_metrics_computes_fields_from_mocked_api():
     assert "_note" not in out
 
 
+def test_compute_counts_pr_event_with_non_main_head_branch():
+    """Regression guard: `_compute` must flip `test_runs_on_pr` to True when a
+    `pull_request` run's `head_branch` is a PR head (e.g. `auto/coder/example`),
+    not `main`. Catches re-introduction of a `branch=main` filter upstream."""
+    now = datetime.now(UTC)
+    payload = [{
+        "status": "completed",
+        "conclusion": "success",
+        "event": "pull_request",
+        "head_branch": "auto/coder/example",
+        "created_at": _iso(now - timedelta(minutes=30)),
+        "run_started_at": _iso(now - timedelta(minutes=30)),
+        "updated_at": _iso(now - timedelta(minutes=29)),
+    }]
+    out = ci_api._compute(payload, lookback_days=90)
+    assert out["test_runs_on_pr"] is True
+
+
+def test_fetch_runs_url_does_not_filter_by_branch():
+    """URL-construction invariant: `gh_ci_metrics` must not request a
+    branch-filtered page, because `workflow_run.head_branch` is the PR's head
+    (not `main`) for `pull_request` events — a `branch=main` filter would
+    deterministically hide the exact runs `test_runs_on_pr` is measuring."""
+    captured = {}
+
+    class _FakeResp:
+        def __init__(self, body):
+            self._body = body
+        def read(self):
+            return self._body
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    def _fake_urlopen(req, timeout=None):
+        captured["url"] = req.full_url
+        return _FakeResp(json.dumps({"workflow_runs": []}).encode("utf-8"))
+
+    with mock.patch("urllib.request.urlopen", _fake_urlopen):
+        ci_api.gh_ci_metrics("acme", "r", token="t")
+    assert "branch=" not in captured["url"], captured["url"]
+
+
 def test_audit_ci_merges_api_fields_and_graduates_not_measured():
     """With token set, audit_ci() merges the API-derived fields into its
     existing filesystem-only output, and run() drops the ci.* rows from
@@ -274,6 +318,7 @@ def test_derive_gaps_adds_test_reliability_gap_below_threshold():
         },
         "testing": {"coverage_measured": True},
         "dependencies": {"dependabot_config": True, "renovate_config": False},
+        "commits": {"count": 1, "distinct_authors": 1, "lookback_days": 90},
     }
     gaps = a.derive_gaps(metrics)
     reliability = [g for g in gaps if "Test reliability" in " ".join(g.get("frameworks", []))]
@@ -300,6 +345,7 @@ def _clean_metrics(**over):
                  "codeowners_present": True},
         "testing": {"coverage_measured": True},
         "dependencies": {"dependabot_config": True, "renovate_config": False},
+        "commits": {"count": 1, "distinct_authors": 1, "lookback_days": 90},
     }
     m.update(over)
     return m
@@ -375,6 +421,40 @@ def test_ci_not_observed_on_prs_is_a_gap_only_when_measured_false():
                 if g["summary"] == "CI runs not observed on pull requests"]
     assert len(ci_gaps(False)) == 1
     assert not ci_gaps(True) and not ci_gaps(None)
+
+
+def _codeowners_gaps(metrics):
+    return [g for g in a.derive_gaps(metrics) if g["summary"] == "No CODEOWNERS"]
+
+
+def test_codeowners_gap_absent_for_solo_author_repo():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 3, "distinct_authors": 1, "lookback_days": 90}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+def test_codeowners_gap_present_for_multi_author_repo_and_detail_names_count():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    gaps = _codeowners_gaps(_clean_metrics(docs=docs, commits=commits))
+    assert len(gaps) == 1
+    assert "2 distinct commit authors" in gaps[0]["detail"]
+
+
+def test_codeowners_gap_absent_when_file_present_even_with_multi_author():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": True}
+    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+def test_codeowners_gap_absent_when_commits_lack_distinct_authors():
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 0, "note": "no commits in lookback window or not a git repo"}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
 
 
 # --------------------------------------------------------------------------- #
