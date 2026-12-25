@@ -18,6 +18,7 @@ SWITCH := ./infra/gpu-stack.sh
         audit audit-gaps audit-test \
         backlog-next backlog-test chunks-test \
         tick tick-test prompts-test install-coder-cron ask ask-q \
+        localmodel-test \
         matrix-up matrix-up-register matrix-logs matrix-down \
         coverage
 
@@ -149,6 +150,12 @@ tick-test:
 
 prompts-test:
 	@cd services/coder && python3 test_prompts.py
+
+# Local-model benchmark harness (services/localmodel/). Tests use a fake HTTP
+# client; no `dolo-llm` connection required.
+localmodel-test:
+	@cd services/localmodel && python3 test_bench.py
+	@cd docs/experiments/local-model && python3 test_build_eval_set.py
 
 # Conduit (self-hosted Matrix homeserver) — see infra/matrix/README.md.
 # `matrix-up-register` opens registration ONE time so you can create the bot +
