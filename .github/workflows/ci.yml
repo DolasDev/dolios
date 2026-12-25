@@ -25,8 +25,33 @@ jobs:
       - uses: actions/setup-python@e797f83bcb11b83ae66e0230d6156d7c80228e7c # v6
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install pytest ruff pyyaml
-      - run: make audit-test
-      - run: make usage-test
-      - run: make coder-test
+      # coverage>=7.6 is quoted because bash would otherwise read `>` as a
+      # redirect. Only the 3.13 cell uses it (see the coverage step below);
+      # the 3.12 cell keeps the pre-coverage invocation path so the matrix
+      # still exercises `make X-test` directly.
+      - run: pip install pytest ruff pyyaml 'coverage>=7.6'
+      - if: matrix.python-version != '3.13'
+        run: make audit-test
+      - if: matrix.python-version != '3.13'
+        run: make usage-test
+      - if: matrix.python-version != '3.13'
+        run: make coder-test
+      # Instrumented run lives on 3.13 only: a second instrumented cell would
+      # double the artifact and leave `coverage combine` ambiguous across
+      # Python versions. See proposal 2026-11-15-adopt-coverage-measurement.
+      - if: matrix.python-version == '3.13'
+        run: make coverage
+      - if: matrix.python-version == '3.13'
+        name: Publish coverage summary
+        run: python3 -m coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      # retention-days matches the push-to-main lookback the auditor uses
+      # for other CI metrics; chunk 3 of the proposal reads this artifact.
+      # Pin by SHA per [[0005-gitleaks-action-v2-dead-use-v3]]: never ship a
+      # bare `@vN` on a Node-based action.
+      - if: matrix.python-version == '3.13'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-json
+          path: coverage.json
+          retention-days: 30
       - run: ruff check services/

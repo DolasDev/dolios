@@ -106,7 +106,9 @@ audit-test:
 # Run the full test suite under coverage.py. Each services/<svc>/test_*.py is
 # invoked from its own service dir (the tests import sibling modules by bare
 # name), with COVERAGE_FILE pinned to the repo-root `.coverage` so parallel
-# writes all land in one place. `coverage combine` merges them; coverage json
+# writes all land in one place. --source is absolute because the relative
+# `source` in pyproject.toml would resolve against the service dir after the
+# `cd` and match nothing. `coverage combine` merges the data; coverage json
 # + xml are written at the repo root (both gitignored); `coverage report`
 # prints to stdout. --fail-under=0 is deliberate: we don't ship a threshold
 # until we've seen a real baseline — the follow-up proposal raises it.
@@ -119,7 +121,7 @@ coverage:
 	   for t in $$svc/test_*.py; do \
 	     [ -f "$$t" ] || continue; \
 	     echo "== $$t"; \
-	     (cd $$svc && python3 -m coverage run --rcfile=$$RCFILE --append $$(basename $$t)) || rc=1; \
+	     (cd $$svc && python3 -m coverage run --rcfile=$$RCFILE --source=$(CURDIR)/services $$(basename $$t)) || rc=1; \
 	   done; \
 	 done; \
 	 python3 -m coverage combine --rcfile=$$RCFILE 2>/dev/null || true; \
