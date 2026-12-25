@@ -123,8 +123,9 @@ def test_empty_picker_exits_clean():
         record = tr.run_tick()
         assert record["kind"] == "empty"
         assert record["rationale"] == "no work this tick"
-        # preflight + 5 sync subcommands + picker. No worker call after.
-        assert len(tr._runner.calls) == 7
+        # preflight + 5 sync subcommands + open-PR check + picker. No worker
+        # call after.
+        assert len(tr._runner.calls) == 8
 
 
 def test_picker_rc_non_zero_logs_picker_error():
@@ -831,6 +832,97 @@ def test_decide_abstains_without_valid_decision_and_records_error():
         assert "decider abstained" in rec["error"]
         assert "decision_pr_url" not in rec
         assert not any("pr" in c and "create" in c for c in tr._runner.calls)
+
+
+# --------------------------------------------------------------------------- #
+# Tending open PRs (before picking new work)
+# --------------------------------------------------------------------------- #
+def _open_pr(**kw):
+    return (0, json.dumps([{
+        "number": 64, "url": "https://github.com/DolasDev/dolios/pull/64",
+        "headRefName": "auto/coder/x-chunk-1", "baseRefName": "main",
+        "isCrossRepository": False, "mergeable": "MERGEABLE",
+        "statusCheckRollup": [], **kw}]), "")
+
+
+def _tend_tick(tmp, extra):
+    tr = _make({"--preflight-only": _preflight_ok(),
+                "backlog.py": (0, json.dumps({"kind": "empty", "rationale": "-"}), ""),
+                **extra}, tmp)
+    return tr, tr.run_tick()
+
+
+def test_unreviewed_open_pr_is_reviewed_before_new_work_is_picked():
+    with tempfile.TemporaryDirectory() as tmp:
+        tr, rec = _tend_tick(tmp, {
+            "pr list": _open_pr(),
+            "pr diff 64 --name-only": (0, "docs/x.md\n", ""),
+            "pr diff": (0, "+x\n", ""),
+            "pr view": (0, "{}", ""),
+            "claude": (0, json.dumps({"result":
+                '{"decision": "approve", "reasoning": "ok"}'}), "")})
+        assert rec["kind"] == "tend" and rec["tend_action"] == "review"
+        assert rec["review_decision"] == "approve" and rec["merge_queued"] is True
+        assert not any("backlog.py" in " ".join(c) for c in tr._runner.calls)
+
+
+def test_conflicting_pr_is_repaired_and_the_attempt_counts_even_if_killed():
+    with tempfile.TemporaryDirectory() as tmp:
+        state = Path(tmp) / ".dolios" / "tend-state.json"
+        seen = []
+
+        class Spy(FakeRunner):
+            def __call__(self, cmd, cwd, stdin=None):
+                if "--repair-branch" in cmd:
+                    seen.append(json.loads(state.read_text()))
+                return super().__call__(cmd, cwd, stdin)
+
+        tr = _make({"--preflight-only": _preflight_ok(),
+                    "pr list": _open_pr(mergeable="CONFLICTING"),
+                    "--repair-branch": (0, json.dumps(
+                        {"ok": True, "record": {"cost_usd": 0.4}}), "")}, tmp)
+        tr._runner = Spy(tr._runner.responses)
+        rec = tr.run_tick()
+        assert rec["kind"] == "tend" and rec["tend_action"] == "repair"
+        assert rec["dispatch_rc"] == 0 and rec["cost_usd"] == 0.4
+        assert seen[0]["64"]["repairs"] == 1  # saved BEFORE the work started
+        # Not merged on the strength of the old review: next tick re-reviews.
+        assert not any(c[:3] == ["gh", "pr", "merge"] for c in tr._runner.calls)
+
+
+def test_queued_auto_merge_is_cancelled_before_a_repair():
+    """Else the repaired PR goes green and merges with no fresh review."""
+    with tempfile.TemporaryDirectory() as tmp:
+        queued = _open_pr(mergeable="CONFLICTING", autoMergeRequest={"mergeMethod": "SQUASH"})
+        ok = (0, json.dumps({"ok": True, "record": {}}), "")
+        tr, _ = _tend_tick(tmp, {"pr list": queued, "--repair-branch": ok})
+        cmds = [" ".join(c) for c in tr._runner.calls]
+        cancel = next(i for i, c in enumerate(cmds) if "--disable-auto" in c)
+        assert cancel < next(i for i, c in enumerate(cmds) if "--repair-branch" in c)
+    with tempfile.TemporaryDirectory() as tmp:
+        tr, rec = _tend_tick(tmp, {"pr list": queued, "--disable-auto": (1, "", "nope")})
+        assert rec["dispatch_rc"] == 1 and "auto-merge" in rec["dispatch_error"]
+        assert not any("--repair-branch" in c for c in tr._runner.calls)
+
+
+def test_exhausted_pr_pages_the_human_once_and_the_loop_moves_on():
+    with tempfile.TemporaryDirectory() as tmp:
+        state = Path(tmp) / ".dolios" / "tend-state.json"
+        state.parent.mkdir()
+        state.write_text(json.dumps({"64": {"repairs": 2}}))
+        NOTIFIED.clear()
+        extra = {"pr list": _open_pr(mergeable="CONFLICTING")}
+        _, rec = _tend_tick(tmp, extra)
+        assert rec["kind"] == "empty"
+        assert len(NOTIFIED) == 1 and "pull/64" in NOTIFIED[0]
+        _tend_tick(tmp, extra)
+        assert len(NOTIFIED) == 1
+
+
+def test_github_outage_does_not_stop_the_tick():
+    with tempfile.TemporaryDirectory() as tmp:
+        _, rec = _tend_tick(tmp, {"pr list": (1, "", "gh down")})
+        assert rec["kind"] == "empty" and "gh down" in rec["tend_error"]
 
 
 # --------------------------------------------------------------------------- #

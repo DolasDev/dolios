@@ -1,9 +1,9 @@
 # coder — orchestrator + picker + dispatcher
 
-Three modules; the supervisor cron only ever invokes the first one:
+The supervisor cron only ever invokes the first module:
 
 - **`tick.py`** — the **single-tick orchestrator**. What the cron actually
-  runs each tick. Does preflight → picker → switch on kind → invoke the right
+  runs each tick. Does preflight → tend open PRs → picker → switch on kind → invoke the right
   worker, mechanically. The 35B supervisor never composes a shell command —
   it just reports tick.py's JSON output. See `test_tick.py` (10 tests).
 - **`backlog.py`**: the deterministic picker. It reads the audit history,
@@ -12,6 +12,15 @@ Three modules; the supervisor cron only ever invokes the first one:
   reflect, empty}`). `priority: high` proposals go first. Chunks whose PR is
   already open, for example one held for a human merge, are skipped so they
   can't stall the loop. See `test_backlog.py`.
+- **`tender.py`**: looks after the loop's own open PRs before new work is
+  picked (finish before starting). One action per tick, oldest PR first.
+  Conflicts, red CI and requested changes get a **repair**; a green PR with no
+  verdict since its last repair gets a **review**. Repairs run through
+  `dispatch.py --repair-branch` in a scratch worktree, so the shared checkout
+  isn't touched, and they never force-push. After 2 repairs, or 3 reviews
+  without a verdict, it pages the human once and moves on. Counts live in
+  `.dolios/tend-state.json`; delete a PR's entry to give it fresh attempts.
+  See `test_tender.py`.
 - **`decider.py`**: autonomous proposal decisions (`kind=decide`). An
   independent claude session reads [`PRINCIPLES.md`](../../PRINCIPLES.md) and
   the proposal, then approves or abandons it and explains why in plain
@@ -79,6 +88,8 @@ In chunk mode:
 hermes cron (--no-agent: no LLM in orchestration) → tick.py
    │
    ├─▶ dispatch.py --preflight-only          (capacity gate, pacing-aware)
+   │
+   ├─▶ tender.py                             (repair/review an open PR; ends the tick)
    │
    ├─▶ backlog.py --next                     (kind ∈ {audit, propose, empty})
    │        │

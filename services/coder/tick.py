@@ -8,7 +8,10 @@ supervisor still does the heavy lifting INSIDE the dispatched claude calls
 
   1. `dispatch.py --preflight-only`  → capacity gate + budget check
      If gate holds, log the tick as `kind: hold` and exit 0 cleanly.
-  2. `backlog.py --next`              → next task as structured JSON
+  2. `tender.plan()`                  → repair or review one of the loop's own
+     open PRs if any needs it; that is then the whole tick (`kind: tend`).
+     Finish before starting.
+     `backlog.py --next`              → next task as structured JSON
   3. Switch on `kind`:
        - "audit":     run the picker's `command` field verbatim.
        - "execute":   run `dispatch.py` in chunk mode (proposal_path +
@@ -218,6 +221,13 @@ class TickRunner:
         if not self._sync_to_base(record):
             return record
 
+        # 1c. Finish before starting: tend one of our own open PRs if it needs
+        # it, and leave new work for the next tick.
+        if self._tend(record):
+            record["duration_seconds"] = round(self._now() - start, 2)
+            self._log(record)
+            return record
+
         # 2. Picker.
         pk_rc, pk_out, pk_err = self._runner(
             ["python3", "services/coder/backlog.py", "--next"],
@@ -308,6 +318,79 @@ class TickRunner:
         record["duration_seconds"] = round(self._now() - start, 2)
         self._log(record)
         return record
+
+    # -- tending open PRs ---------------------------------------------- #
+    def _tend(self, record: dict) -> bool:
+        """Repair or review one open PR (see tender.py). True if that used the
+        tick. Attempts are saved BEFORE the work starts: cron kills long ticks
+        without warning, and an uncounted attempt would repeat forever."""
+        sys.path.insert(0, str(HERE))
+        import tender as _td
+
+        prs, err = _td.list_prs(self.root, self._runner)
+        if err:
+            record["tend_error"] = err
+            return False
+        state_path = self.root / ".dolios" / "tend-state.json"
+        state = _td.load_state(state_path)
+        open_numbers = {p["number"] for p in prs}
+        job, stuck = _td.plan(prs, _td.read_rows(self.log_path), state)
+
+        for item in stuck:
+            pr = item["pr"]
+            state.setdefault(str(pr["number"]), {})["alerted"] = True
+            _notify(f"[dolios-coder] needs your help: {pr['url']} is still stuck "
+                    f"after the maximum {item['action']} attempts. "
+                    f"{item['problem'][:400]}")
+        if job is None:
+            if stuck:
+                _td.save_state(state_path, state, open_numbers)
+            return False
+
+        pr, action = job["pr"], job["action"]
+        st = state.setdefault(str(pr["number"]), {})
+        counter = "repairs" if action == "repair" else "reviews"
+        st[counter] = st.get(counter, 0) + 1
+        if action == "repair":
+            # Any earlier verdict was about a version that no longer exists.
+            st["repaired_at"], st["reviews"] = self._now(), 0
+        _td.save_state(state_path, state, open_numbers)
+
+        record.update({
+            "kind": "tend", "tend_action": action, "pr_url": pr["url"],
+            "branch": pr["headRefName"],
+            "rationale": f"open PR #{pr['number']} needs a {action}: "
+                         f"{job['problem'][:300]}",
+        })
+        if action == "review":
+            _review_and_act(pr["url"], self.root, record, runner=self._runner)
+            return True
+
+        # Approved earlier with auto-merge queued? Repairing makes the PR
+        # mergeable again, so cancel it or the repair merges unreviewed.
+        if pr.get("autoMergeRequest"):
+            rc, out, err = self._runner(
+                ["gh", "pr", "merge", str(pr["number"]), "--disable-auto"], self.root)
+            if rc != 0:
+                record.update({"dispatch_rc": 1, "dispatch_error":
+                               f"could not cancel auto-merge: {(err or out)[:200]}"})
+                return True
+        rc, out, err = self._runner(
+            ["python3", "services/coder/dispatch.py", "--repo", "dolios",
+             "--repair-branch", pr["headRefName"],
+             "--instructions", _td.repair_instructions(pr, job["problem"])],
+            self.root)
+        record["dispatch_rc"] = rc
+        try:
+            disp = json.loads(out)
+        except (json.JSONDecodeError, ValueError):
+            record["dispatch_error"] = (out or err)[-300:]
+            return True
+        if disp.get("ok"):
+            record["cost_usd"] = disp.get("record", {}).get("cost_usd")
+        else:
+            record["dispatch_error"] = disp.get("error")
+        return True
 
     # -- origin/<base> sync -------------------------------------------- #
     def _sync_to_base(self, record: dict, base: str = "main") -> bool:
