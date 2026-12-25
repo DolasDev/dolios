@@ -49,6 +49,14 @@ def test_work_line_has_why_and_reviewer_reasoning_and_hold_flag():
     assert "Held for your merge" in text
 
 
+def test_tended_pr_is_reported_but_not_counted_as_opened():
+    text = _compose([{"ts": NOW, "kind": "tend", "tend_action": "repair",
+                      "rationale": "open PR #64 needs a repair: conflicts",
+                      "pr_url": "https://x/pull/64"}])
+    assert "• Repaired an open PR. Why this: open PR #64 needs a repair" in text
+    assert "0 PRs opened" in text
+
+
 def test_repeated_blocked_ticks_collapse_and_old_rows_recover_proposal():
     row = {"ts": NOW, "kind": "execute",
            "rationale": "approved proposal 'dolios/2026-11-15-enable-dependabot' chunk 1/1",
