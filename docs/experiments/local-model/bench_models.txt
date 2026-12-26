@@ -1,0 +1,4 @@
+# Models to benchmark, one Ollama tag per line. services/localmodel/job.py runs
+# each one in the background and pulls it first if needed. Chunks marked
+# (needs-bench) wait until every model here has a result.
+qwen3.6:35b-a3b

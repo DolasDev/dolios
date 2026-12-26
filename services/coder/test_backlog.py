@@ -242,6 +242,52 @@ def test_execute_picks_next_unchecked_chunk():
         assert d["chunk_index"] == 2
 
 
+def _bench_setup(tmp):
+    root = Path(tmp)
+    _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+    _write_proposal(root, "dolios", "2026-05-01-bench", status="approved", opened="2026-05-01",
+                    chunks=[("Harness", True), ("Compare** (needs-bench) **", False)])
+    _write_proposal(root, "dolios", "2026-05-02-other", status="approved",
+                    opened="2026-05-02", chunks=[("Other work", False)])
+    return root
+
+
+def _bench_pick(root, action):
+    calls = []
+    d = b.pick([b.build_repo_backlog("dolios", root / "repo", dolios_root=root)],
+               dolios_root=root, bench_action=lambda r: calls.append(r) or action)
+    return d, calls
+
+
+def test_chunk_that_needs_a_benchmark_starts_the_job_first():
+    with tempfile.TemporaryDirectory() as tmp:
+        d, _ = _bench_pick(_bench_setup(tmp), ("start", "m:1"))
+        assert d["kind"] == "job"
+        assert d["command"] == ["python3", "services/localmodel/job.py", "start", "--model", "m:1"]
+
+
+def test_other_work_continues_while_the_benchmark_runs_or_has_given_up():
+    for state in ("wait", "gave_up"):
+        with tempfile.TemporaryDirectory() as tmp:
+            d, _ = _bench_pick(_bench_setup(tmp), (state, None))
+            assert d["kind"] == "execute" and "other" in d["proposal_id"]
+
+
+def test_chunk_runs_once_benchmark_results_exist():
+    with tempfile.TemporaryDirectory() as tmp:
+        d, _ = _bench_pick(_bench_setup(tmp), ("done", None))
+        assert d["kind"] == "execute" and d["task_id"].endswith("bench-chunk-2")
+
+
+def test_ordinary_chunks_never_consult_the_benchmark():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        _write_audit_row(root, "dolios", audited_at=_iso_minus_days(1), gaps=[])
+        _write_proposal(root, "dolios", "2026-05-02-o", status="approved", chunks=[("X", False)])
+        d, calls = _bench_pick(root, ("start", "m:1"))
+        assert d["kind"] == "execute" and calls == []
+
+
 def test_continuing_a_proposal_skips_cap_check():
     """A proposal already-implementing (some chunks done) can continue even
     when implementing_count would otherwise gate a fresh start."""
