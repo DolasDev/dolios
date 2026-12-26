@@ -168,6 +168,29 @@ def test_audit_kind_runs_the_command_field():
 # --------------------------------------------------------------------------- #
 # Execute kind — the main path
 # --------------------------------------------------------------------------- #
+def _job_tick(tmp, reply):
+    NOTIFIED.clear()
+    cmd = ["python3", "services/localmodel/job.py", "start", "--model", "m:1"]
+    tr = _make({"--preflight-only": _preflight_ok(),
+                "backlog.py": (0, json.dumps({"kind": "job", "command": cmd}), ""),
+                "job.py": reply}, tmp)
+    return tr.run_tick(), cmd in tr._runner.calls
+
+
+def test_job_kind_starts_the_background_job_and_ends():
+    with tempfile.TemporaryDirectory() as tmp:
+        rec, ran = _job_tick(tmp, (0, '{"ok": true}', ""))
+        assert ran and rec["kind"] == "job" and rec["dispatch_rc"] == 0
+        assert NOTIFIED == []
+
+
+def test_job_that_gave_up_pages_the_human():
+    with tempfile.TemporaryDirectory() as tmp:
+        rec, _ = _job_tick(tmp, (1, '{"ok": false, "error": "gave up on m:1"}', ""))
+        assert rec["dispatch_rc"] == 1 and "gave up" in rec["dispatch_error"]
+        assert len(NOTIFIED) == 1 and "gave up on m:1" in NOTIFIED[0]
+
+
 def test_execute_kind_invokes_dispatch_with_chunk_args():
     job = {
         "kind": "execute",

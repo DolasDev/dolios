@@ -60,8 +60,9 @@ done:      null
 ## Intervention
 
 - [x] **Benchmark harness + baseline** — add `services/localmodel/bench.py`, which runs a fixed eval set against any Ollama model over its HTTP API (`http://dolo-llm:11434`) and records latency, tokens/s, errors and availability. Build the eval set from the loop's own history: PR review decisions in `.dolios/tick-log.jsonl` (`review_decision`/`review_reasoning`), proposal decisions (`Decision (...)` notes under `proposals/`), and tick-failure triage. Commit the eval set and the first results for `qwen3.6:35b-a3b` under `docs/experiments/local-model/`, with unit tests that use a fake HTTP client.
-- [ ] **Shadow-mode trial: current model** — use the harness to compare `qwen3.6:35b-a3b` with Claude's recorded decisions on each task type (PR review, proposal decision, failure triage, daily-report summary). Record agreement per task type and explain the disagreements in `docs/experiments/local-model/results.md`.
-- [ ] **Shadow-mode trial: models that fit in VRAM** — pull 1–2 candidates that fit entirely in 12 GB (for example an 8B–14B instruct or coder model at Q4) through Ollama's `/api/pull`, run the same evals, and add a comparison table to `results.md`. Pick candidates from current evidence, not habit.
+- [ ] **Shadow-mode trial: current model** (needs-bench) — the benchmark has already run in the background: copy the result that `python3 services/localmodel/job.py status` names from `.dolios/bench/` into `docs/experiments/local-model/`, and do not run the harness yourself. Compare `qwen3.6:35b-a3b` with Claude's recorded decisions on each task type (PR review, proposal decision, failure triage, daily-report summary). Record agreement per task type and explain the disagreements in `docs/experiments/local-model/results.md`.
+- [ ] **Pick candidates that fit in VRAM** — add 1–2 models that fit entirely in 12 GB (for example an 8B–14B instruct or coder model at Q4) to `docs/experiments/local-model/bench_models.txt`, and record why in `results.md`. Pick candidates from current evidence, not habit. The background job pulls and benchmarks them; do not run the harness yourself.
+- [ ] **Shadow-mode trial: candidates** (needs-bench) — copy the finished results that `python3 services/localmodel/job.py status` names from `.dolios/bench/` into `docs/experiments/local-model/`, and add a comparison table to `results.md`.
 - [ ] **Decision record + rollout** — write `docs/adr/NNNN-local-model-role.md` recommending exactly one of: (a) adopt model X for role Y, first in shadow mode with live logging of agreement and latency; (b) keep chat-only; (c) retire the local model. Update `MODEL_OPTIONS.md` and `employees/autonomous-coder/config.yaml` to match. If the answer is (a), wire the role in behind a config flag that defaults to shadow mode.
 
 ## Measurement plan
@@ -71,7 +72,7 @@ done:      null
 - **Sampling cadence:** once per chunk. Each chunk re-runs the harness.
 - **Success threshold:** some task type reaches ≥ 90 % agreement, p50 ≤ 60 s
   and ≥ 95 % availability.
-- **When to call it:** after chunk 4, the remeasure step fills in the Outcome
+- **When to call it:** after the last chunk, the remeasure step fills in the Outcome
   section from the committed result files.
 - **What would falsify it:** no model that fits the hardware clears the bar
   on any task type. Then (c) is the right call, and recording that is a
@@ -83,12 +84,12 @@ done:      null
   model.
 - `.claude/skills/local-llm-stack/SKILL.md` describes how to size candidate
   models for this machine's VRAM.
-- Chunk 3 should cite current model cards and benchmarks for whatever
+- The candidate chunk should cite current model cards and benchmarks for whatever
   candidates it picks.
 
 ## Effort & risk
 
-- **Effort:** 4 PRs, about 1–2 nights of loop time.
+- **Effort:** 5 PRs, about 1–2 nights of loop time.
 - **Risk:** benchmark runs could compete for the GPU with the hermes chat
   agent. **Mitigation:** run the evals sequentially with a timeout per call,
   and skip the run if `dolo-llm` is unreachable instead of failing the tick.

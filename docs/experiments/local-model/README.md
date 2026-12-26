@@ -27,6 +27,13 @@ Add `--limit N` for a smaller first-pass run (the eval set is
 interleaved across task types, so `--limit 12` already gives a mix of
 all three).
 
+**The loop doesn't run it that way.** A full run takes hours and cron kills a
+tick after 25 minutes, so `services/localmodel/job.py` runs it in the
+background for every model in `bench_models.txt`. It saves after each entry,
+resumes after a crash, and writes to `.dolios/bench/` (gitignored). A proposal
+chunk marked `(needs-bench)` waits for the results. Check on it with
+`python3 services/localmodel/job.py status`; it logs to `.dolios/bench/job.log`.
+
 The harness is **sequential by design** — the RTX 3060 serves one model at
 a time (see `MODEL_OPTIONS.md`) and the hermes chat agent is already
 sharing that card. Parallel requests would only trade latency for

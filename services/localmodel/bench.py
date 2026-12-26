@@ -83,6 +83,7 @@ from typing import Any
 
 DEFAULT_BASE_URL = "http://dolo-llm:11434"
 DEFAULT_TIMEOUT_S = 180
+MAX_NETWORK_ERRORS = 3
 # Short tail for skimming in `git diff`; the full `response` sits next to it
 # because agreement is scored offline from the results file.
 RESPONSE_TAIL_CHARS = 400
@@ -115,6 +116,8 @@ def real_http_client(url: str, body: dict | None, timeout_s: int) -> dict:
         raise HTTPError(f"network error: {exc.reason}") from exc
     except TimeoutError as exc:
         raise HTTPError("timeout") from exc
+    except OSError as exc:  # connection dropped mid-response
+        raise HTTPError(f"network error: {exc}") from exc
     try:
         return json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -305,11 +308,18 @@ def run_bench(*, eval_set: list[dict], base_url: str, model: str,
               timeout_s: int,
               http_client: HttpClient = real_http_client,
               clock: Callable[[], float] = time.monotonic,
-              on_entry: Callable[[int, dict], None] | None = None) -> dict:
+              on_entry: Callable[[int, dict], None] | None = None,
+              prior: dict[str, dict] | None = None,
+              stop_when_unreachable: bool = False) -> dict:
     """Pre-flight the server, then run each entry. Returns the full result
     dict (metadata + summary + per-entry records). `on_entry(i, record)` is
     called after each entry so a CLI can print progress — tests leave it as
-    None."""
+    None.
+
+    `prior` maps entry id to a record from an interrupted run; those entries
+    are reused, not re-run. With `stop_when_unreachable`, MAX_NETWORK_ERRORS
+    network errors in a row raise HTTPError, and none of them is passed to
+    `on_entry`: a dead server isn't a measurement of the model."""
     availability = check_availability(base_url, model, http_client=http_client)
     version = ollama_version(base_url, http_client=http_client)
     if not availability["ok"]:
@@ -327,13 +337,29 @@ def run_bench(*, eval_set: list[dict], base_url: str, model: str,
         }
 
     records: list[dict] = []
+    unsure: list[tuple[int, dict]] = []  # network errors not yet reported
+
+    def report() -> None:
+        for item in unsure:
+            if on_entry:
+                on_entry(*item)
+        unsure.clear()
+
     for i, entry in enumerate(eval_set):
+        if prior and entry.get("id") in prior:
+            records.append(prior[entry["id"]])
+            continue
         rec = run_entry(entry, base_url=base_url, model=model,
                         timeout_s=timeout_s,
                         http_client=http_client, clock=clock)
         records.append(rec)
-        if on_entry:
-            on_entry(i, rec)
+        unsure.append((i, rec))
+        if stop_when_unreachable and "network error" in (rec["error"] or ""):
+            if len(unsure) >= MAX_NETWORK_ERRORS:
+                raise HTTPError(f"server unreachable: {rec['error']}")
+            continue
+        report()
+    report()
 
     ok_count = sum(1 for r in records if r["ok"])
     availability_pct = round(100.0 * ok_count / len(records), 2) if records else 0.0

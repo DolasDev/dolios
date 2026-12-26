@@ -11,7 +11,9 @@ Three modules; the supervisor cron only ever invokes the first one:
   structured JSON (`kind ∈ {audit, remeasure, decide, execute, propose,
   reflect, empty}`). `priority: high` proposals go first. Chunks whose PR is
   already open, for example one held for a human merge, are skipped so they
-  can't stall the loop. See `test_backlog.py`.
+  can't stall the loop. A chunk marked `(needs-bench)` waits for benchmark
+  results; the picker emits `kind=job` to start them in the background
+  (`services/localmodel/job.py`). See `test_backlog.py`.
 - **`decider.py`**: autonomous proposal decisions (`kind=decide`). An
   independent claude session reads [`PRINCIPLES.md`](../../PRINCIPLES.md) and
   the proposal, then approves or abandons it and explains why in plain
