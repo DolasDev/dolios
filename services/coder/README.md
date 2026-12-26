@@ -11,9 +11,7 @@ Three modules; the supervisor cron only ever invokes the first one:
   structured JSON (`kind ∈ {audit, remeasure, decide, execute, propose,
   reflect, empty}`). `priority: high` proposals go first. Chunks whose PR is
   already open, for example one held for a human merge, are skipped so they
-  can't stall the loop. A chunk marked `(needs-bench)` waits for benchmark
-  results; the picker emits `kind=job` to start them in the background
-  (`services/localmodel/job.py`). See `test_backlog.py`.
+  can't stall the loop. See `test_backlog.py`.
 - **`decider.py`**: autonomous proposal decisions (`kind=decide`). An
   independent claude session reads [`PRINCIPLES.md`](../../PRINCIPLES.md) and
   the proposal, then approves or abandons it and explains why in plain
@@ -102,6 +100,15 @@ hermes cron (--no-agent: no LLM in orchestration) → tick.py
 
 All effects go through injectable `Runners`, so guardrails are unit-tested with
 fakes — no real git/claude/gh/network. See `test_dispatch.py` (9 tests).
+
+## Work too long for a tick
+
+Cron kills a tick after 25 minutes (`script_timeout_seconds` in the profile's
+`config.yaml`), so hours-long work must not run inside one. A chunk marked
+`(needs-bench)` waits for benchmark results. The picker emits `kind=job`, the
+tick starts `services/localmodel/job.py` as a detached process, and later
+ticks do other work until the results exist. If the job makes no progress in
+3 starts, the tick pages the human once and stops trying.
 
 ## Decisions and oversight
 
