@@ -222,6 +222,21 @@ def test_score_marks_model_errors_as_disagreement():
 # --------------------------------------------------------------------------- #
 # Standalone runner — mirrors the bench tests' convention.
 # --------------------------------------------------------------------------- #
+def test_scorecard_reports_what_a_model_that_does_no_work_would_score():
+    evals = [
+        {"id": "p1", "task_type": "pr_review", "prompt": "x", "gold": {"decision": "approve"}},
+        {"id": "d1", "task_type": "proposal_decision", "prompt": "x",
+         "gold": {"decision": "abandoned"}},
+        {"id": "f1", "task_type": "failure_triage", "prompt": "tick: git push failed",
+         "gold": {"signature": "execute: git push", "kind": "execute"}},
+    ]
+    results = {"entries": [{"id": e["id"], "task_type": e["task_type"], "ok": True,
+                            "response": ""} for e in evals]}
+    base = a.score(results, evals)["trivial_baseline"]
+    assert base["overall"] == {"agree": 2, "n": 3, "pct": 66.67}
+    assert base["by_task_type"]["proposal_decision"]["agree"] == 0
+
+
 def _run_all() -> int:
     import inspect
     import traceback

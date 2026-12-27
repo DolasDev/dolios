@@ -83,8 +83,11 @@ the full model responses, so the scorer never needs to re-run inference.
   or requested-changes on any PR it opened, so the review eval has no
   negative examples. "Agreement" on this task is at most an
   approve-rate check until the loop surfaces harder cases.
-- **8 proposal decisions.** One abandoned, seven approved. Small n but
-  authoritative (human-made).
+- **8 proposal decisions.** One abandoned, seven approved. Most were made by
+  a human, two by the autonomous decider.
+- **A trivial model scores 43/44.** See `trivial_baseline` in the scorecard:
+  approving everything and echoing the triage prompt is enough. Agreement
+  only counts to the extent that it beats that.
 - **8 failure-triage rows.** Deduplicated by `watchdog.failure_signature`
   so distinct failure modes are represented exactly once. The "gold" is
   the watchdog's stable kind label (e.g. `sync_error`, `hold`,
@@ -95,9 +98,9 @@ the full model responses, so the scorer never needs to re-run inference.
   only the last 400 characters of each response were kept. Its latency,
   tokens/s, error and availability numbers still stand (n = 12). Chunk 2
   does a fresh run and scores that; see `results.md`.
-- **Proposal prompts are reconstructed.** The target proposal is reset to its
-  pre-decision text, but the other proposals listed in the prompt show their
-  current state, not their state on the day of the decision.
+- **Proposal prompts are reconstructed.** Every proposal in the prompt is
+  rewound to the day of the decision, using git history for the target and
+  recorded dates for the others. `PRINCIPLES.md` is still today's version.
 
 ## Reproducibility
 

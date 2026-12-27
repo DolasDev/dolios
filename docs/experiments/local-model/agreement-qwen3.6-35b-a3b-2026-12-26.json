@@ -4,9 +4,9 @@
   "results_file_availability_pct": 100.0,
   "num_entries": 44,
   "overall": {
-    "agree": 44,
+    "agree": 43,
     "n": 44,
-    "pct": 100.0
+    "pct": 97.73
   },
   "by_task_type": {
     "failure_triage": {
@@ -23,18 +23,45 @@
     },
     "proposal_decision": {
       "n": 8,
-      "agree": 8,
-      "pct": 100.0,
+      "agree": 7,
+      "pct": 87.5,
       "parse_failures": 0
+    }
+  },
+  "trivial_baseline": {
+    "overall": {
+      "agree": 43,
+      "n": 44,
+      "pct": 97.73
+    },
+    "by_task_type": {
+      "failure_triage": {
+        "n": 8,
+        "agree": 8,
+        "pct": 100.0,
+        "parse_failures": 0
+      },
+      "pr_review": {
+        "n": 28,
+        "agree": 28,
+        "pct": 100.0,
+        "parse_failures": 0
+      },
+      "proposal_decision": {
+        "n": 8,
+        "agree": 7,
+        "pct": 87.5,
+        "parse_failures": 0
+      }
     }
   },
   "entries": [
     {
-      "agree": true,
-      "reason": "model='abandon' gold='abandon'",
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
       "model_answer": {
-        "decision": "abandon",
-        "reasoning": "The targeted audit gap has been superseded by a later auditor update that correctly gates the check on multi-author repos, making this file decorative waste. It also falls into the presence-metric trap where the metric flips without delivering functional review routing until multiple authors exist."
+        "decision": "approve",
+        "reasoning": "This proposal adds a single .github/CODEOWNERS file to address a documented audit gap and automate review routing. I approve it because it is a small, reversible batch that honestly scopes success to a presence metric, acknowledging that it does not yet enforce review gating. The main risk is that the @steve-dolo handle might not resolve on GitHub, causing silent routing failure while still flippi"
       },
       "id": "proposal-decision-2026-11-15-add-codeowners",
       "task_type": "proposal_decision",
@@ -93,7 +120,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "This proposal is a well-scoped, single-file addition that directly addresses a documented medium-severity gap by introducing a standard vulnerability disclosure policy. It follows the experiment format precisely: it states a falsifiable hypothesis, defines a clear baseline and measurement plan, and correctly scopes out human-dependent steps (like enabling GitHub's PVR toggle) to avoid scope creep."
+        "reasoning": "It is a small, low-risk batch that directly addresses a documented medium-severity gap, flips a measurable metric, and unblocks a future Scorecard workflow. The hypothesis is falsifiable, the measurement plan correctly anticipates the weekly audit cadence, and the mitigations for edge cases are pragmatic."
       },
       "id": "proposal-decision-2026-11-15-add-security-md",
       "task_type": "proposal_decision",
@@ -152,7 +179,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "This proposal establishes a missing baseline metric by running coverage.py over the existing python3 test_*.py suite and wiring the result into CI and the auditor. I approve it because it is a tightly scoped, falsifiable experiment that correctly adapts to the repo's runner constraints, splits work into three reversible chunks, and includes robust guardrails for CI runtime and artifact retrieval. "
+        "reasoning": "The proposal addresses a known gap in test coverage measurement with a well-scoped, evidence-driven experiment that aligns with our mission to improve the system and our CI/CD/quality principles. It uses small, reversible chunks, has a robust measurement plan with clear success/failure criteria, and avoids duplicating other active work. The main risk of CI runtime increase is acknowledged and miti"
       },
       "id": "proposal-decision-2026-11-15-adopt-coverage-measurement",
       "task_type": "proposal_decision",
@@ -211,7 +238,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "The proposal addresses a medium-severity security gap by adopting gitleaks with a clear, measurable hypothesis and a robust measurement plan. It adheres to 'Small batches' by splitting the intervention into three independent chunks and aligns with 'Security: Shift-Left' by implementing both pre-commit and CI gates. The use of a presence metric is justified by prior evidence in this repo, and the p"
+        "reasoning": "The proposal addresses a medium-severity security gap by adopting gitleaks across three small, independently reversible chunks: a tuned config file, a CI workflow, and a pre-commit hook. It demonstrates strong operational research by explicitly handling known gotchas (case-sensitive dotfiles, deprecated action versions) and includes a clear measurement plan with guards to catch false positives or "
       },
       "id": "proposal-decision-2026-11-15-adopt-gitleaks-secrets-scanner",
       "task_type": "proposal_decision",
@@ -270,7 +297,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "Tightly scoped single-file experiment addressing a documented security gap with a pinned workflow, robust measurement plan, and clear triage for failure. Aligns with mission-driven evidence collection and small-batch delivery."
+        "reasoning": "Closes a documented security gap with a single, well-scoped workflow that mirrors upstream best practices and securely pins dependencies. It explicitly guards against the \"presence-metrics-hide-broken-content\" trap by requiring a green first run, and its measurement plan correctly anticipates expected CI metric shifts."
       },
       "id": "proposal-decision-2026-11-15-adopt-openssf-scorecard-workflow",
       "task_type": "proposal_decision",
@@ -329,7 +356,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "The proposal adds a single `.github/dependabot.yml` to resolve a medium-severity supply-chain gap, flipping a filesystem-presence metric that enables automated dependency updates. It is approved because it follows a small-batch, reversible pattern, directly addresses a known auditor gap, and includes a clear measurement plan with appropriate fallbacks. The main condition is monitoring the first we"
+        "reasoning": "Enable Dependabot with a grouped, weekly config for github-actions and pip. The proposal correctly targets a medium-severity supply chain gap with a minimal, reversible intervention (a single `.github/dependabot.yml` file) that follows the established pattern of successful compliance flips. It presents a clear, falsifiable hypothesis tied directly to the auditor's filesystem check, mitigates noise"
       },
       "id": "proposal-decision-2026-11-15-enable-dependabot",
       "task_type": "proposal_decision",
@@ -388,7 +415,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "Fixes a known measurement defect with a minimal, reversible change and a clear falsifiable hypothesis. Aligns with the mission to improve self-observability and follows small-batch, evidence-driven principles. Risk is negligible and covered by existing guard thresholds."
+        "reasoning": "Fixes a known measurement bug hiding PR runs, is a small reversible patch with a clear hypothesis and falsifiable plan, and directly addresses a defect from a previous proposal's outcome."
       },
       "id": "proposal-decision-2026-11-15-fix-ci-pr-runs-measurement",
       "task_type": "proposal_decision",
@@ -447,7 +474,7 @@
       "reason": "model='approve' gold='approve'",
       "model_answer": {
         "decision": "approve",
-        "reasoning": "The proposal directly targets the #1 strategic priority with a falsifiable experiment that clearly defines baselines, success thresholds, and explicit falsifiability conditions. Its four-chunk scope is appropriately small, and it proactively addresses hardware constraints and sample-size limitations with concrete mitigations rather than hand-waving. This aligns with the mission to drive system imp"
+        "reasoning": "This proposal directly addresses the current strategic priority to evaluate the local model's utility. It is a well-scoped, falsifiable experiment with clear success criteria (\u226590% agreement, \u226460s latency, \u226595% availability) and a measurement plan that includes a baseline setup. The intervention is broken into small, reversible chunks, and risks like GPU contention and sample size are explicitly m"
       },
       "id": "proposal-decision-2026-12-22-local-model-utilization",
       "task_type": "proposal_decision",

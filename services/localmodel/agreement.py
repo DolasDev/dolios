@@ -41,6 +41,7 @@ Output shape::
                        "parse_failures": ...},
         ...
       },
+      "trivial_baseline": {"overall": ..., "by_task_type": ...},
       "entries": [
         {"id": ..., "task_type": ..., "agree": true|false,
          "reason": "parsed decision=approve matches gold",
@@ -252,8 +253,32 @@ SCORERS = {
 # --------------------------------------------------------------------------- #
 # Driver
 # --------------------------------------------------------------------------- #
+def _trivial_response(entry: dict) -> str:
+    if entry["task_type"] == "failure_triage":
+        return json.dumps({"label": entry.get("prompt", "")})
+    return '{"decision": "approve"}'
+
+
 def score(results: dict, eval_set: list[dict]) -> dict:
-    """Join results.entries to eval_set on `id`, score each, aggregate."""
+    """Join results.entries to eval_set on `id`, score each, aggregate.
+
+    `trivial_baseline` is what the same entries score for a "model" that
+    approves everything and answers triage by repeating the prompt. Agreement
+    only means something to the extent that it beats that."""
+    out = _score(results, eval_set)
+    by_id = {e["id"]: e for e in eval_set}
+    trivial = [{"id": r["id"], "task_type": r["task_type"], "ok": True,
+                "response": _trivial_response(by_id[r["id"]])}
+               for r in results.get("entries", [])
+               if r.get("id") in by_id and r.get("task_type") in SCORERS]
+    base = _score({"entries": trivial}, eval_set)
+    entries = out.pop("entries")
+    out["trivial_baseline"] = {k: base[k] for k in ("overall", "by_task_type")}
+    out["entries"] = entries
+    return out
+
+
+def _score(results: dict, eval_set: list[dict]) -> dict:
     gold_by_id = {e["id"]: e for e in eval_set}
     scored: list[dict] = []
     for rec in results.get("entries", []):
