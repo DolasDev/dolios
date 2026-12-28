@@ -6,10 +6,11 @@ extend-exclude = [".dolios", "infra/ollama"]
 [tool.coverage.run]
 branch = true
 # Coupled to the current repo layout — if services move or a top-level
-# source dir is added, update this list. See
+# source dir is added, update this list and the --source flag in the
+# Makefile's `coverage` target. See
 # proposals/dolios/2026-11-15-adopt-coverage-measurement.md.
 source = ["services"]
-# parallel=true + `--append` lets `make coverage` run each
+# parallel=true (which rejects `--append`) lets `make coverage` run each
 # services/<svc>/test_*.py as its own `coverage run` and combine the
 # resulting .coverage.* files into one DB; required because the tests are
 # standalone scripts cd'd into their service dir, not a single pytest run.

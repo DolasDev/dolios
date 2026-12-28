@@ -115,7 +115,7 @@ umbrella).
   the local invocation working and the config stable before wiring it
   into the build.
 
-- [ ] **Chunk 2 — Wire `make coverage` into `.github/workflows/ci.yml`
+- [x] **Chunk 2 — Wire `make coverage` into `.github/workflows/ci.yml`
   and upload a `coverage-json` artifact.** (a) Add `coverage>=7.6` to
   the `pip install` step. (b) Replace the three `make X-test` steps on
   the Python 3.13 matrix entry with a single `make coverage`
