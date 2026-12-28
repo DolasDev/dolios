@@ -77,6 +77,7 @@ STALE_AUDIT_DAYS = 7
 
 # Per-repo cap on proposals in `implementing` state. Matches the rule in
 # proposals/README.md ("Hard cap: 3 active per repo").
+NEEDS_BENCH = "(needs-bench)"  # marker in a chunk's text
 MAX_IMPLEMENTING_PER_REPO = 3
 
 # Statuses that "cover" a gap — anything still in the work-in-progress arc.
@@ -420,8 +421,16 @@ def _decide_task(b: RepoBacklog, fm: dict) -> dict:
     }
 
 
+def _bench_action(root: Path) -> tuple[str, str | None]:
+    """What the benchmark job needs next; see services/localmodel/job.py."""
+    sys.path.insert(0, str(HERE.parent / "localmodel"))
+    import job
+    return job.next_action(root)
+
+
 def pick(backlogs: list[RepoBacklog], *,
-         dolios_root: Path | None = None) -> dict:
+         dolios_root: Path | None = None,
+         bench_action=_bench_action) -> dict:
     """V1 priority logic. Returns a dict suitable for `json.dumps`.
 
     `dolios_root` is used for the tick-log / approvals-state lookups (reflect
@@ -482,6 +491,24 @@ def pick(backlogs: list[RepoBacklog], *,
         if task["task_id"] in flight["blocked_tasks"]:
             continue  # its PR is open (e.g. awaiting a human merge); move on
         already_implementing = effective_implementing(fm, chunks)
+        if (NEEDS_BENCH in f"{pending.title} {pending.description}"
+                and dolios_root is not None
+                and (already_implementing
+                     or b.implementing_count < MAX_IMPLEMENTING_PER_REPO)):
+            # Hours of benchmarking can't run inside a tick: start it in the
+            # background, and get on with other work until it's finished.
+            action, model = bench_action(dolios_root)
+            if action == "start":
+                return {
+                    "kind": "job",
+                    "proposal_id": fm.get("id"),
+                    "command": ["python3", "services/localmodel/job.py",
+                                "start", "--model", model],
+                    "rationale": (f"'{fm.get('id')}' chunk {pending.index} needs "
+                                  f"benchmark results for {model}"),
+                }
+            if action != "done":
+                continue
         if already_implementing:
             return _execute_task(b, fm, pending, is_first_chunk=False)
         # Starting fresh → cap check.
