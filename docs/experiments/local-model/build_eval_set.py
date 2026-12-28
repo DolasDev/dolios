@@ -11,9 +11,9 @@ Claude to do:
                             `review_reasoning` that Claude returned.
   2. `proposal_decision`  — one entry per proposal file in `proposals/dolios/`
                             that carries a `Decision (...)` note. Prompt is
-                            `decider.compose_prompt` over the proposal's
-                            pre-decision text (see `pre_decision_text`). Gold is the human's
-                            approved/abandoned verdict.
+                            `decider.compose_prompt` over the proposals as
+                            they stood on the day of the decision. Gold is the
+                            recorded approved/abandoned verdict.
   3. `failure_triage`     — one entry per *distinct* tick-failure signature
                             (`watchdog.failure_signature`). Prompt asks the
                             model for a one-line root-cause label. Gold is the
@@ -28,6 +28,8 @@ when the loop has accumulated new history worth including.
 Usage:
     python3 docs/experiments/local-model/build_eval_set.py           # writes eval_set.jsonl
     python3 docs/experiments/local-model/build_eval_set.py --dry-run # prints a summary, no writes
+    python3 docs/experiments/local-model/build_eval_set.py --reuse   # keep the recorded entries,
+                                                                     # redo planted cases + rubrics
 """
 
 from __future__ import annotations
@@ -162,13 +164,67 @@ def pre_decision_text(text: str) -> str:
                   flags=re.M | re.S)
 
 
+def _date(text: str, key: str) -> str | None:
+    import re
+    m = re.search(rf"^{key}:\s*(\d{{4}}-\d\d-\d\d)", text, re.M)
+    return m.group(1) if m else None
+
+
+def _decision_date(text: str) -> str | None:
+    """From the Decision note, since abandoned proposals have no `approved:`."""
+    import re
+    m = re.search(r"\*\*Decision \([^)]*?(\d{4}-\d\d-\d\d)", text)
+    return m.group(1) if m else _date(text, "approved")
+
+
+def as_of(text: str, day: str) -> str | None:
+    """Another proposal as it stood on `day`, or None if it didn't exist yet.
+
+    Later outcomes can give the answer away: a proposal that superseded the
+    target, say. Same-day decisions and results are hidden, because dates
+    alone can't show which came first."""
+    import re
+    opened, done = _date(text, "opened"), _date(text, "done")
+    decided = _decision_date(text) or done
+    if opened and opened > day:
+        return None
+    if not decided or decided >= day:
+        return pre_decision_text(text)
+    if done and done >= day:
+        text = re.sub(r"^status:.*$", "status: approved", text, count=1, flags=re.M)
+        text = re.sub(r"^done:(\s*).*$", r"done:\1null", text, count=1, flags=re.M)
+        return re.sub(r"^## Outcome\b.*?(?=^## |\Z)", "## Outcome\n\n> TBD\n\n",
+                      text, flags=re.M | re.S)
+    return text
+
+
+def _text_before_decision(root: Path, rel: str) -> str:
+    """The last committed version still marked `proposed`, else the first one.
+
+    Approvals sometimes amend the body, so stripping today's file isn't
+    enough. Falls back to today's file when there is no git history."""
+    import re
+
+    def git(*args: str) -> str:
+        r = subprocess.run(["git", "-C", str(root), *args],
+                           capture_output=True, text=True)
+        return r.stdout if r.returncode == 0 else ""
+
+    versions = [git("show", f"{sha}:{rel}")
+                for sha in git("log", "--format=%H", "--", rel).split()]
+    versions = [v for v in versions if v]
+    for text in versions:  # newest first
+        if re.search(r"^status:\s*proposed\b", text, re.M) and not _extract_decision(text):
+            return text
+    return versions[-1] if versions else (root / rel).read_text(encoding="utf-8")
+
+
 def build_proposal_decision_entries(root: Path = ROOT) -> list[dict]:
     """One entry per proposal file that carries a `Decision (...)` note.
 
-    Each prompt is composed from a scratch copy of the proposals where the
-    target is reset to its pre-decision text, so the answer can't leak through
-    the proposal body or the recent-outcomes section. Other proposals keep
-    their current state."""
+    Each prompt is composed from a scratch copy of the proposals, rewound to
+    the day of the decision: the target has its pre-decision text, and the
+    others show only what was known by then. PRINCIPLES.md is today's."""
     import shutil
     import tempfile
 
@@ -182,12 +238,18 @@ def build_proposal_decision_entries(root: Path = ROOT) -> list[dict]:
         if parsed is None:
             continue
         verdict, full = parsed
+        day = _decision_date(text)
         rel = path.relative_to(root).as_posix()
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp)
-            shutil.copytree(root / "proposals", scratch / "proposals")
             shutil.copy(root / "PRINCIPLES.md", scratch / "PRINCIPLES.md")
-            (scratch / rel).write_text(pre_decision_text(text), encoding="utf-8")
+            (scratch / rel).parent.mkdir(parents=True)
+            for other in path.parent.glob("*.md"):
+                then = as_of(other.read_text(encoding="utf-8"), day) if day else None
+                if then is not None:
+                    (scratch / other.relative_to(root)).write_text(then, encoding="utf-8")
+            (scratch / rel).write_text(pre_decision_text(_text_before_decision(root, rel)),
+                                       encoding="utf-8")
             prompt = decider.compose_prompt(root=scratch, proposal_path=rel, repo="dolios")
         entries.append({
             "id": f"proposal-decision-{path.stem}",
@@ -284,13 +346,30 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true",
                     help="print the entry counts per task type and exit")
+    ap.add_argument("--reuse", action="store_true",
+                    help="start from the recorded entries already in eval_set.jsonl "
+                         "instead of fetching them again")
     ap.add_argument("--out", default=str(OUT), help="output JSONL path")
     args = ap.parse_args(argv)
 
-    rows = _tick_rows(TICK_LOG) if TICK_LOG.exists() else []
-    pr_entries = build_pr_review_entries(rows)
-    prop_entries = build_proposal_decision_entries()
-    triage_entries = build_failure_triage_entries(rows)
+    import planted_cases
+    if args.reuse:
+        recorded = _tick_rows(OUT)
+    else:
+        rows = _tick_rows(TICK_LOG) if TICK_LOG.exists() else []
+        recorded = [*build_pr_review_entries(rows), *build_proposal_decision_entries(),
+                    *build_failure_triage_entries(rows)]
+    final = planted_cases.finish(recorded)
+
+    def of(task: str, *, planted: bool) -> list[dict]:
+        return [e for e in final if e["task_type"] == task and ("twin" in e) == planted]
+
+    # Alternate recorded and planted, so `--limit` gets both answers.
+    pr_entries = _interleave_weighted((of("pr_review", planted=False), 2),
+                                      (of("pr_review", planted=True), 1))
+    prop_entries = _interleave_weighted((of("proposal_decision", planted=False), 1),
+                                        (of("proposal_decision", planted=True), 1))
+    triage_entries = of("failure_triage", planted=False)
 
     # Interleave so `bench.py --limit N` produces a mix across task types,
     # not just the first task type's entries. Longer lists are stepped faster
@@ -304,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         "pr_review_build_errors": sum(1 for e in pr_entries if "build_error" in e),
         "proposal_decision": len(prop_entries),
         "failure_triage": len(triage_entries),
+        "planted": sum(1 for e in final if "twin" in e),
         "total": len(all_entries),
     }
     print(json.dumps(summary, indent=2))
