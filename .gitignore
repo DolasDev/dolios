@@ -49,6 +49,9 @@ Thumbs.db
 .memsearch/.index-state.json
 .memsearch/.index.pid
 
+# background benchmark checkpoints + results (services/localmodel/job.py)
+.dolios/bench/
+
 # autonomous-coder tick log — per-host runtime state, appended every cron tick.
 # Tracking it dirtied the tree the coder itself requires clean (dispatch.py).
 .dolios/tick-log.jsonl

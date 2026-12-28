@@ -288,6 +288,20 @@ class TickRunner:
                 else:
                     record["dispatch_error"] = disp.get("error")
 
+        elif kind == "job":
+            # Starts a detached process and returns at once; the tick must not
+            # wait for it (cron kills ticks after 25 minutes).
+            record["proposal_id"] = job.get("proposal_id")
+            rc, out, err = self._runner(job["command"], self.root)
+            record["dispatch_rc"] = rc
+            if rc != 0:
+                try:
+                    record["dispatch_error"] = json.loads(out)["error"]
+                except (ValueError, KeyError, TypeError):
+                    record["dispatch_error"] = (err or out)[-300:]
+                _notify("[dolios-coder] background job failed to start: "
+                        + record["dispatch_error"])
+
         elif kind == "propose":
             self._handle_propose(job, record)
 

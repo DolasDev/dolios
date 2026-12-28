@@ -101,6 +101,15 @@ hermes cron (--no-agent: no LLM in orchestration) → tick.py
 All effects go through injectable `Runners`, so guardrails are unit-tested with
 fakes — no real git/claude/gh/network. See `test_dispatch.py` (9 tests).
 
+## Work too long for a tick
+
+Cron kills a tick after 25 minutes (`script_timeout_seconds` in the profile's
+`config.yaml`), so hours-long work must not run inside one. A chunk marked
+`(needs-bench)` waits for benchmark results. The picker emits `kind=job`, the
+tick starts `services/localmodel/job.py` as a detached process, and later
+ticks do other work until the results exist. If the job makes no progress in
+3 starts, the tick pages the human once and stops trying.
+
 ## Decisions and oversight
 
 Since 2026-12-22, **Claude decides proposals and the human oversees**.

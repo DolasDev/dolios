@@ -1,0 +1,6 @@
+# Models to benchmark, one Ollama tag per line. services/localmodel/job.py runs
+# each one in the background and pulls it first if needed. Chunks marked
+# (needs-bench) wait until every model here has a result in .dolios/bench/.
+#
+# qwen3.6:35b-a3b is left out on purpose: its results are already committed
+# next to this file (PR #77), and a re-run takes about 2.4 hours.

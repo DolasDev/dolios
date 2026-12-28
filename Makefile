@@ -155,6 +155,7 @@ prompts-test:
 # client; no `dolo-llm` connection required.
 localmodel-test:
 	@cd services/localmodel && python3 test_bench.py
+	@cd services/localmodel && python3 test_job.py
 	@cd docs/experiments/local-model && python3 test_build_eval_set.py
 
 # Conduit (self-hosted Matrix homeserver) — see infra/matrix/README.md.
