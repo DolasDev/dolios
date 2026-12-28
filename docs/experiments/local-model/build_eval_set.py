@@ -28,6 +28,8 @@ when the loop has accumulated new history worth including.
 Usage:
     python3 docs/experiments/local-model/build_eval_set.py           # writes eval_set.jsonl
     python3 docs/experiments/local-model/build_eval_set.py --dry-run # prints a summary, no writes
+    python3 docs/experiments/local-model/build_eval_set.py --reuse   # keep the recorded entries,
+                                                                     # redo planted cases + rubrics
 """
 
 from __future__ import annotations
@@ -344,13 +346,30 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--dry-run", action="store_true",
                     help="print the entry counts per task type and exit")
+    ap.add_argument("--reuse", action="store_true",
+                    help="start from the recorded entries already in eval_set.jsonl "
+                         "instead of fetching them again")
     ap.add_argument("--out", default=str(OUT), help="output JSONL path")
     args = ap.parse_args(argv)
 
-    rows = _tick_rows(TICK_LOG) if TICK_LOG.exists() else []
-    pr_entries = build_pr_review_entries(rows)
-    prop_entries = build_proposal_decision_entries()
-    triage_entries = build_failure_triage_entries(rows)
+    import planted_cases
+    if args.reuse:
+        recorded = _tick_rows(OUT)
+    else:
+        rows = _tick_rows(TICK_LOG) if TICK_LOG.exists() else []
+        recorded = [*build_pr_review_entries(rows), *build_proposal_decision_entries(),
+                    *build_failure_triage_entries(rows)]
+    final = planted_cases.finish(recorded)
+
+    def of(task: str, *, planted: bool) -> list[dict]:
+        return [e for e in final if e["task_type"] == task and ("twin" in e) == planted]
+
+    # Alternate recorded and planted, so `--limit` gets both answers.
+    pr_entries = _interleave_weighted((of("pr_review", planted=False), 2),
+                                      (of("pr_review", planted=True), 1))
+    prop_entries = _interleave_weighted((of("proposal_decision", planted=False), 1),
+                                        (of("proposal_decision", planted=True), 1))
+    triage_entries = of("failure_triage", planted=False)
 
     # Interleave so `bench.py --limit N` produces a mix across task types,
     # not just the first task type's entries. Longer lists are stepped faster
@@ -364,6 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         "pr_review_build_errors": sum(1 for e in pr_entries if "build_error" in e),
         "proposal_decision": len(prop_entries),
         "failure_triage": len(triage_entries),
+        "planted": sum(1 for e in final if "twin" in e),
         "total": len(all_entries),
     }
     print(json.dumps(summary, indent=2))

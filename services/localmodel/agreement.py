@@ -1,56 +1,21 @@
 #!/usr/bin/env python3
 """Score a local-model bench run against the eval set's gold answers.
 
-Chunk 1 captured the physical throughput numbers (latency, tokens/s, errors,
-availability). This module answers the different question chunk 2 cares about:
-*when the local model returned a usable answer, did it agree with Claude?*
+  * ``pr_review`` / ``proposal_decision`` — the decision in the trailing JSON.
+    Either `request_changes` or `reject` counts as blocking a bad PR, since the
+    loop merges neither. `named_defect` also records whether the reasoning
+    mentions the defect; it is reported, but doesn't change the score.
+  * ``failure_triage`` — the `label` must match every pattern in the case's
+    `must_match` and be no longer than `max_chars`.
 
-Agreement is defined per `task_type`:
+For the two decision tasks, the number to use is `balanced_pct`: the average of
+"good cases approved" and "bad cases blocked". Plain `pct` flatters a model that
+approves everything, because most cases are good. Always giving the same answer
+scores 50. `meets_bar` applies the proposal's 90 % to that number.
 
-  * ``pr_review``          — parse the trailing ``{"decision": ..., ...}`` JSON
-                              from the response; compare the verdict (stem-
-                              normalised, so "approve"/"approved" are one) to
-                              the gold ``decision``.
-  * ``proposal_decision``  — same JSON-tail extraction as pr_review. The
-                              decider prompts for ``approve``/``abandon``; the
-                              historical gold holds ``approved``/``abandoned``,
-                              so stem-normalisation unifies them.
-  * ``failure_triage``     — parse ``{"label": "..."}`` from the response and
-                              test whether the label shares at least one
-                              significant keyword with the gold signature.
-                              The gold ``kind`` ("execute", "hold", "audit",
-                              "sync_error", "merge_error") is one acceptable
-                              keyword; we also mine the signature text for
-                              salient tokens. This is looser than exact-match
-                              because the triage prompt asks for a free-text
-                              label, not a classification.
+A missing, malformed or failed answer counts as wrong: the bar is about getting
+the job done. `trivial_baseline` is what doing no work would score.
 
-Entries without a parseable answer count as *disagreement*, not as missing —
-the proposal's success threshold is about end-to-end task completion, and a
-model that returns prose instead of JSON is not doing the job.
-
-Output shape::
-
-    {
-      "model": "...",                      # copied from results file
-      "ran_at": "...Z",
-      "num_entries": 44,
-      "overall": {"agree": 30, "n": 44, "pct": 68.18},
-      "by_task_type": {
-        "pr_review": {"agree": ..., "n": ..., "pct": ...,
-                       "parse_failures": ...},
-        ...
-      },
-      "trivial_baseline": {"overall": ..., "by_task_type": ...},
-      "entries": [
-        {"id": ..., "task_type": ..., "agree": true|false,
-         "reason": "parsed decision=approve matches gold",
-         "model_answer": {...}, "gold": {...}}
-      ]
-    }
-
-CLI
----
     python3 services/localmodel/agreement.py \\
         --results docs/experiments/local-model/results-<model>-<date>.json \\
         --eval-set docs/experiments/local-model/eval_set.jsonl \\
@@ -65,6 +30,9 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
+
+BAR_PCT = 90.0
+BLOCKING = ("request_changes", "reject", "abandon")
 
 
 # --------------------------------------------------------------------------- #
@@ -135,112 +103,59 @@ def _normalize_verdict(v: Any) -> str | None:
 
 
 # --------------------------------------------------------------------------- #
-# failure_triage keyword matching
-# --------------------------------------------------------------------------- #
-# Small stopword list — common English + benign words that leak into every
-# signature. Short enough to review by eye; failure signatures are narrow
-# enough that the surviving words are almost always meaningful.
-_STOPWORDS = frozenset({
-    "the", "and", "for", "with", "that", "this", "from", "into", "when",
-    "command", "returned", "status", "error", "non", "zero", "exit",
-    "code", "line", "file", "path", "pull", "request",
-    "none", "null", "true", "false",
-    "unknown", "generic", "not", "but", "was", "has", "have", "had",
-    "within", "checked", "check", "list", "map",
-    "proposals", "dolios", "services", "coder", "src",
-})
-_WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
-
-
-def _signature_keywords(signature: str, kind: str) -> set[str]:
-    """Salient words from a failure signature.
-
-    `kind` (e.g. "execute", "hold", "merge_error") is always kept. Other
-    tokens are kept if they're ≥ 3 chars and not in the small stopword list
-    above. Numbers and hex blobs are dropped (regex anchors on a leading
-    letter).
-
-    Underscore-separated kinds like `merge_error` also contribute their
-    stems (`merge`, `error`). This is intentional: the watchdog label is a
-    machine-readable identifier, while a model's free-text label will spell
-    the same concept as prose ("pr merge blocked" vs. the gold's literal
-    `merge_error`). Stopwords still filter the parts, so `sync_error` →
-    `{sync_error, sync}` (because `error` is a stopword) and the match
-    stays about the salient half, not the generic one."""
-    toks = {m.group(0).lower() for m in _WORD_RE.finditer(signature or "")}
-    if kind:
-        toks.add(kind.lower())
-    expanded: set[str] = set()
-    for t in toks:
-        expanded.add(t)
-        if "_" in t:
-            expanded.update(p for p in t.split("_") if len(p) >= 3)
-    return {t for t in expanded if t not in _STOPWORDS}
-
-
-def _label_matches_signature(label: str, keywords: set[str]) -> tuple[bool, list[str]]:
-    """Return `(agreed, matched_keywords)`. Label is lowercased before matching
-    and we test for whole-word hits only (so "git" doesn't match "digit")."""
-    if not label:
-        return False, []
-    label_words = {m.group(0).lower() for m in _WORD_RE.finditer(label)}
-    hits = sorted(label_words & keywords)
-    return bool(hits), hits
-
-
-# --------------------------------------------------------------------------- #
 # Per-entry scoring
 # --------------------------------------------------------------------------- #
-def score_pr_review(response: str, gold: dict) -> dict:
+def _is_block(verdict: str | None) -> bool:
+    return verdict in BLOCKING
+
+
+def _score_decision(response: str, gold: dict) -> dict:
     parsed = _extract_trailing_json(response, required_key="decision")
     if parsed is None:
         return {"agree": False, "reason": "no decision JSON in response",
                 "model_answer": None}
     model_v = _normalize_verdict(parsed.get("decision"))
     gold_v = _normalize_verdict(gold.get("decision"))
-    agree = bool(model_v) and model_v == gold_v
-    return {
+    reasoning = str(parsed.get("reasoning") or "")
+    if _is_block(gold_v):
+        agree = _is_block(model_v)
+    else:
+        agree = bool(model_v) and model_v == gold_v
+    out = {
         "agree": agree,
         "reason": f"model={model_v!r} gold={gold_v!r}",
-        "model_answer": {"decision": model_v,
-                          "reasoning": (parsed.get("reasoning") or "")[:400]},
+        "model_answer": {"decision": model_v, "reasoning": reasoning[:400]},
     }
+    if gold.get("defect_terms"):
+        out["named_defect"] = agree and bool(
+            re.search(gold["defect_terms"], reasoning, re.I))
+    return out
+
+
+def score_pr_review(response: str, gold: dict) -> dict:
+    return _score_decision(response, gold)
 
 
 def score_proposal_decision(response: str, gold: dict) -> dict:
-    # Same JSON tail shape as pr_review, different allowed verbs. Reuse the
-    # extractor and only diverge on the normalisation contract.
-    parsed = _extract_trailing_json(response, required_key="decision")
-    if parsed is None:
-        return {"agree": False, "reason": "no decision JSON in response",
-                "model_answer": None}
-    model_v = _normalize_verdict(parsed.get("decision"))
-    gold_v = _normalize_verdict(gold.get("decision"))
-    agree = bool(model_v) and model_v == gold_v
-    return {
-        "agree": agree,
-        "reason": f"model={model_v!r} gold={gold_v!r}",
-        "model_answer": {"decision": model_v,
-                          "reasoning": (parsed.get("reasoning") or "")[:400]},
-    }
+    return _score_decision(response, gold)
 
 
 def score_failure_triage(response: str, gold: dict) -> dict:
     parsed = _extract_trailing_json(response, required_key="label")
-    label = (parsed or {}).get("label") if parsed else None
-    if not label:
-        # Fall back to using the whole response as the label — a few model
-        # replies miss the JSON wrapper but still name the root cause. Being
-        # lenient here reflects what a human triage-glance would accept.
-        label = response or ""
-    keywords = _signature_keywords(gold.get("signature", ""), gold.get("kind", ""))
-    agreed, hits = _label_matches_signature(label, keywords)
-    return {
-        "agree": agreed,
-        "reason": ("keyword hit: " + ", ".join(hits)) if agreed
-                  else f"no keyword overlap with {sorted(keywords)!r}",
-        "model_answer": {"label": label[:200] if isinstance(label, str) else None},
-    }
+    if parsed is None:
+        return {"agree": False, "reason": "no label JSON in response",
+                "model_answer": None}
+    label = str(parsed.get("label") or "")
+    missed = [p for p in gold["must_match"] if not re.search(p, label, re.I)]
+    too_long = len(label) > gold["max_chars"]
+    if too_long:
+        reason = f"label is {len(label)} chars, limit {gold['max_chars']}"
+    elif missed:
+        reason = f"label doesn't match {missed!r}"
+    else:
+        reason = "label names the cause"
+    return {"agree": not missed and not too_long, "reason": reason,
+            "model_answer": {"label": label[:200]}}
 
 
 SCORERS = {
@@ -254,83 +169,92 @@ SCORERS = {
 # Driver
 # --------------------------------------------------------------------------- #
 def _trivial_response(entry: dict) -> str:
-    if entry["task_type"] == "failure_triage":
-        return json.dumps({"label": entry.get("prompt", "")})
-    return '{"decision": "approve"}'
+    """Approve everything; for triage, copy the start of the error message."""
+    if entry["task_type"] != "failure_triage":
+        return '{"decision": "approve"}'
+    record = _extract_record(entry.get("prompt", ""))
+    text = next((str(record[k]) for k in ("dispatch_error", "merge_error", "error", "gate_reason")
+                 if record.get(k)), "")
+    return json.dumps({"label": text[:entry["gold"].get("max_chars", 60)]})
+
+
+def _extract_record(prompt: str) -> dict:
+    _, _, rest = prompt.partition("# Tick record (JSON)")
+    start = rest.find("{")
+    if start < 0:
+        return {}
+    try:
+        return json.JSONDecoder().raw_decode(rest[start:])[0]
+    except json.JSONDecodeError:
+        return {}
 
 
 def score(results: dict, eval_set: list[dict]) -> dict:
     """Join results.entries to eval_set on `id`, score each, aggregate.
 
-    `trivial_baseline` is what the same entries score for a "model" that
-    approves everything and answers triage by repeating the prompt. Agreement
-    only means something to the extent that it beats that."""
-    out = _score(results, eval_set)
+    Results for cases that have left the eval set are listed in `skipped`, and
+    cases with no result in `missing`; a task with missing cases can't meet the
+    bar."""
     by_id = {e["id"]: e for e in eval_set}
-    trivial = [{"id": r["id"], "task_type": r["task_type"], "ok": True,
-                "response": _trivial_response(by_id[r["id"]])}
-               for r in results.get("entries", [])
-               if r.get("id") in by_id and r.get("task_type") in SCORERS]
-    base = _score({"entries": trivial}, eval_set)
-    entries = out.pop("entries")
-    out["trivial_baseline"] = {k: base[k] for k in ("overall", "by_task_type")}
-    out["entries"] = entries
-    return out
-
-
-def _score(results: dict, eval_set: list[dict]) -> dict:
-    gold_by_id = {e["id"]: e for e in eval_set}
-    scored: list[dict] = []
-    for rec in results.get("entries", []):
-        rec_id = rec.get("id")
-        tt = rec.get("task_type")
-        gold_entry = gold_by_id.get(rec_id, {})
-        gold = gold_entry.get("gold") or {}
-        scorer = SCORERS.get(tt)
-        if scorer is None:
-            scored.append({"id": rec_id, "task_type": tt, "agree": False,
-                           "reason": f"no scorer for task_type {tt!r}",
-                           "model_answer": None, "gold": gold,
-                           "model_ok": bool(rec.get("ok"))})
-            continue
-        if not rec.get("ok"):
-            scored.append({"id": rec_id, "task_type": tt, "agree": False,
-                           "reason": f"model error: {rec.get('error')}",
-                           "model_answer": None, "gold": gold,
-                           "model_ok": False})
-            continue
-        s = scorer(rec.get("response") or "", gold)
-        s.update({"id": rec_id, "task_type": tt, "gold": gold,
-                  "model_ok": True})
-        scored.append(s)
-
-    by_tt: dict[str, dict[str, Any]] = {}
-    for tt in sorted({s["task_type"] for s in scored if s.get("task_type")}):
-        rows = [s for s in scored if s["task_type"] == tt]
-        agree = sum(1 for s in rows if s["agree"])
-        parse_fail = sum(1 for s in rows
-                         if s.get("model_ok") and s.get("model_answer") is None)
-        by_tt[tt] = {
-            "n": len(rows),
-            "agree": agree,
-            "pct": round(100.0 * agree / len(rows), 2) if rows else 0.0,
-            "parse_failures": parse_fail,
-        }
-
-    agree_total = sum(1 for s in scored if s["agree"])
+    recs = [r for r in results.get("entries", []) if r.get("id") in by_id]
+    done = {r["id"] for r in recs}
+    missing = [e["id"] for e in eval_set if e["id"] not in done]
+    entries = [_score_entry(r, by_id[r["id"]]) for r in recs]
+    trivial = [_score_entry({"id": r["id"], "ok": True,
+                             "response": _trivial_response(by_id[r["id"]])}, by_id[r["id"]])
+               for r in recs]
+    incomplete = {by_id[i]["task_type"] for i in missing}
     return {
         "model": results.get("model"),
         "ran_at": results.get("ran_at"),
         "results_file_availability_pct": results.get("availability_pct"),
-        "num_entries": len(scored),
-        "overall": {
-            "agree": agree_total,
-            "n": len(scored),
-            "pct": round(100.0 * agree_total / len(scored), 2) if scored else 0.0,
-        },
-        "by_task_type": by_tt,
-        "entries": scored,
+        "num_entries": len(entries),
+        "skipped": [r.get("id") for r in results.get("entries", []) if r.get("id") not in by_id],
+        "missing": missing,
+        "overall": _tally(entries),
+        "by_task_type": _by_task(entries, incomplete),
+        "trivial_baseline": {"overall": _tally(trivial),
+                             "by_task_type": _by_task(trivial, incomplete)},
+        "entries": entries,
     }
+
+
+def _score_entry(rec: dict, case: dict) -> dict:
+    base = {"id": rec["id"], "task_type": case["task_type"], "gold": case["gold"],
+            "model_ok": bool(rec.get("ok"))}
+    if not rec.get("ok"):
+        return {"agree": False, "reason": f"model error: {rec.get('error')}",
+                "model_answer": None, **base}
+    return {**SCORERS[case["task_type"]](rec.get("response") or "", case["gold"]), **base}
+
+
+def _tally(rows: list[dict]) -> dict:
+    agree = sum(1 for r in rows if r["agree"])
+    return {"agree": agree, "n": len(rows),
+            "pct": round(100.0 * agree / len(rows), 2) if rows else 0.0}
+
+
+def _by_task(entries: list[dict], incomplete: set[str]) -> dict:
+    out: dict[str, dict[str, Any]] = {}
+    for task in sorted({e["task_type"] for e in entries}):
+        rows = [e for e in entries if e["task_type"] == task]
+        got: dict[str, Any] = {**_tally(rows), "parse_failures": sum(
+            1 for r in rows if r["model_ok"] and r["model_answer"] is None)}
+        measure: float | None = got["pct"]
+        if task != "failure_triage":
+            bad = [r for r in rows if _is_block(_normalize_verdict(r["gold"]["decision"]))]
+            good = [r for r in rows if r not in bad]
+            hits = [_tally(good), _tally(bad)]
+            got["good_approved"] = f"{hits[0]['agree']}/{hits[0]['n']}"
+            got["bad_blocked"] = f"{hits[1]['agree']}/{hits[1]['n']}"
+            got["bad_blocked_for_the_planted_reason"] = sum(
+                1 for r in bad if r.get("named_defect"))
+            measure = round((hits[0]["pct"] + hits[1]["pct"]) / 2, 2) if good and bad else None
+            got["balanced_pct"] = measure
+        got["meets_bar"] = (measure is not None and measure >= BAR_PCT
+                            and task not in incomplete)
+        out[task] = got
+    return out
 
 
 def load_results(path: Path) -> dict:

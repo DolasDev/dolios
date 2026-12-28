@@ -130,8 +130,8 @@ def test_target_text_comes_from_before_the_decision(tmp_path):
 def test_committed_prompts_do_not_mention_later_proposals():
     path = Path(b.__file__).parent / "eval_set.jsonl"
     for row in map(json.loads, path.read_text().splitlines()):
-        if row["task_type"] != "proposal_decision":
-            continue
+        if row["task_type"] != "proposal_decision" or "twin" in row:
+            continue  # a planted case may cite an invented earlier proposal
         decided = re.search(r"\d{4}-\d\d-\d\d", row["gold"]["reasoning"]).group(0)
         context = row["prompt"].split("# Other proposals on this repo", 1)[1]
         listed = re.findall(r"^- `\w+` (\d{4}-\d\d-\d\d)", context, re.M)

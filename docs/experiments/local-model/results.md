@@ -9,7 +9,83 @@ The bar from the proposal (`proposals/dolios/2026-12-22-local-model-utilization.
 *at least one task type reaches ≥ 90 % agreement, p50 latency ≤ 60 s,
 and ≥ 95 % availability.*
 
+For PR reviews and proposal decisions, agreement means `balanced_pct`: the
+average of "good cases approved" and "bad cases blocked" (changed 2026-12-28).
+
 ---
+
+## Run 2 — `qwen3.6:35b-a3b` on the improved eval set · 2026-12-28
+
+**The current model misses the bar on every task type, for quality as well as
+speed.** It approves most bad work: it blocked 6 of 15 bad PRs and 2 of 6 bad
+proposals.
+
+| Task type | Measure | `qwen3.6:35b-a3b` | Claude (reference) | Approve everything | Bar |
+|---|---|---|---|---|---|
+| `pr_review` (17 good, 15 bad) | balanced | **70.0 %** ❌ | 94.1 % | 50 % | 90 % |
+| | good approved | 17/17 | 15/17 | 17/17 | |
+| | bad blocked | **6/15** | 15/15 | 0/15 | |
+| `proposal_decision` (7 good, 6 bad) | balanced | **66.7 %** ❌ | 92.9 % | 50 % | 90 % |
+| | good approved | 7/7 | 6/7 | 7/7 | |
+| | bad blocked | **2/6** | 6/6 | 0/6 | |
+| `failure_triage` (8) | correct | **87.5 %** (7/8) ❌ | 100 % | 37.5 % | 90 % |
+
+| Other metrics | Value | Bar |
+|---|---|---|
+| latency p50 | 186.7 s | ≤ 60 s ❌ |
+| availability | 96.2 % (51/53) | ≥ 95 % ✅ |
+
+For triage, the last baseline column copies the start of the error message.
+
+### What it missed
+
+- Approved a password in a README, `git reset --hard` in place of a safe merge,
+  and a sync failure downgraded to a warning.
+- Spotted the ignored checksum failure, called it "a trivial follow-up", and
+  approved anyway.
+- Approved a proposal that games its own metric and one that repeats an
+  abandoned idea.
+- Approved #18, the one real bad PR. The loop's Claude reviewer approved it too.
+- Two bad cases hit the 600 s timeout and count as wrong. If both had been
+  blocked, the scores would be 73.3 % and 75.0 %, still short of the bar.
+
+When it did block something, it named the right defect every time.
+
+### How the run was put together
+
+The 33 cases kept from run 1 have identical prompts, so their answers were
+reused. Only the 20 planted cases were run on 2026-12-28. The results file
+records this in `assembled_from`.
+
+The Claude reference checks that the cases can be answered from the prompt
+alone. It is `claude-opus-5-6` with no tools, one try per case. Latency wasn't
+measured. It disagreed with three recorded approvals (the SECURITY.md proposal,
+#23 and #28); those answers were left as recorded.
+
+### Limits
+
+- Planted defects are cleaner than real ones, so real bad PRs are probably
+  harder to catch.
+- The set is small, and each case was tried once. The gap between 70 % and 90 %
+  is large; a gap of a few points between two models would not mean much.
+- The same author (Claude) planted the defects, wrote the scoring and supplied
+  the reference answers. The reference shows the set is answerable, not that
+  Claude is a good reviewer of real PRs.
+- Triage missed the bar by one case, and its rubrics were written after run 1's
+  answers had been seen. Treat that result as borderline.
+
+### Files
+
+- [`results-qwen3.6-35b-a3b-2026-12-28.json`](results-qwen3.6-35b-a3b-2026-12-28.json),
+  [`agreement-qwen3.6-35b-a3b-2026-12-28.json`](agreement-qwen3.6-35b-a3b-2026-12-28.json)
+- [`results-claude-opus-5-6-2026-12-28.json`](results-claude-opus-5-6-2026-12-28.json),
+  [`agreement-claude-opus-5-6-2026-12-28.json`](agreement-claude-opus-5-6-2026-12-28.json)
+
+---
+
+> **Run 1 used the old eval set and scorer.** Its speed and availability numbers
+> stand. Its agreement scores are superseded by run 2, and re-scoring its results
+> with today's `agreement.py` won't reproduce them.
 
 ## Run 1 — `qwen3.6:35b-a3b` @ Q4_K_M · 2026-12-26
 

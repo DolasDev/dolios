@@ -71,7 +71,9 @@ done:      null
   model that's often unreachable can't take on a role, however accurate.
 - **Sampling cadence:** once per chunk. Each chunk re-runs the harness.
 - **Success threshold:** some task type reaches ≥ 90 % agreement, p50 ≤ 60 s
-  and ≥ 95 % availability.
+  and ≥ 95 % availability. For PR reviews and proposal decisions, agreement
+  means `balanced_pct` (2026-12-28: plain agreement passes a model that
+  approves everything).
 - **When to call it:** after the last chunk, the remeasure step fills in the Outcome
   section from the committed result files.
 - **What would falsify it:** no model that fits the hardware clears the bar
