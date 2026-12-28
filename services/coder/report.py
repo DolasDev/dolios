@@ -236,6 +236,8 @@ def _tick_line(r: dict) -> str | None:
         "remeasure": "Re-measured a finished proposal",
         "audit": "Audited repo health",
         "reflect": "Reflected on the past week",
+        "tend": ("Repaired an open PR" if r.get("tend_action") == "repair"
+                 else "Reviewed an open PR"),
     }.get(kind, f"Ran `{kind}`")
     line = f"• {what}. Why this: {_clip(r.get('rationale'), 200)}{pr_s}"
     if r.get("review_decision"):
@@ -269,7 +271,7 @@ def compose(*, ticks: list[dict], props: list[dict], parked_paths: set[str],
     holds = [r for r in ticks if r.get("kind") == "hold" and _neutral_hold(r)]
     decisions = [r for r in ticks if r.get("kind") == "decide"
                  and r.get("decision") in ("approve", "abandon")]
-    opened = [r for r in ticks if r.get("pr_url")]
+    opened = [r for r in ticks if r.get("pr_url") and r.get("kind") != "tend"]
     cost = sum(float(r.get("cost_usd") or 0) + float(r.get("review_cost_usd") or 0)
                for r in ticks)
     problems = Counter(s for s in map(_problem_signature, ticks) if s)

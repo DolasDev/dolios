@@ -39,6 +39,7 @@ Runner = Callable[[list[str], Path], "tuple[int, str, str]"]
 #   - services/usage-gate/       the human's Anthropic capacity comes first
 #   - dispatch.py                allowlist, branch-not-main, PR-not-push, gate
 #   - tick.py                    where approve → auto-merge vs hold is decided
+#   - tender.py                  which open PRs get repaired and re-reviewed
 #   - reviewer.py                this list + the independent PR review
 #   - watchdog.py, report.py     the human's only view of what the loop does
 #   - .github/                   the CI that every auto-merge waits on
@@ -51,6 +52,7 @@ PROTECTED_PATH_PREFIXES = (
     "services/usage-gate/",
     "services/coder/dispatch.py",
     "services/coder/tick.py",
+    "services/coder/tender.py",
     "services/coder/reviewer.py",
     "services/coder/watchdog.py",
     "services/coder/report.py",
