@@ -36,6 +36,8 @@ jobs:
         run: make usage-test
       - if: matrix.python-version != '3.13'
         run: make coder-test
+      - if: matrix.python-version != '3.13'
+        run: make localmodel-test
       # Instrumented run lives on 3.13 only: a second instrumented cell would
       # double the artifact and leave `coverage combine` ambiguous across
       # Python versions. See proposal 2026-11-15-adopt-coverage-measurement.
@@ -53,5 +55,6 @@ jobs:
         with:
           name: coverage-json
           path: coverage.json
+          if-no-files-found: error
           retention-days: 30
       - run: ruff check services/

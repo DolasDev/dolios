@@ -117,7 +117,7 @@ coverage:
 	@export COVERAGE_FILE=$(CURDIR)/.coverage; \
 	 RCFILE=$(CURDIR)/pyproject.toml; \
 	 rc=0; \
-	 for svc in services/auditor services/usage-gate services/coder; do \
+	 for svc in services/auditor services/usage-gate services/coder services/localmodel; do \
 	   for t in $$svc/test_*.py; do \
 	     [ -f "$$t" ] || continue; \
 	     echo "== $$t"; \
@@ -125,8 +125,8 @@ coverage:
 	   done; \
 	 done; \
 	 python3 -m coverage combine --rcfile=$$RCFILE 2>/dev/null || true; \
-	 python3 -m coverage json --rcfile=$$RCFILE -o coverage.json; \
-	 python3 -m coverage xml  --rcfile=$$RCFILE -o coverage.xml; \
+	 python3 -m coverage json --rcfile=$$RCFILE -o coverage.json || rc=1; \
+	 python3 -m coverage xml  --rcfile=$$RCFILE -o coverage.xml || rc=1; \
 	 python3 -m coverage report --rcfile=$$RCFILE --fail-under=0 || rc=$$?; \
 	 exit $$rc
 
