@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-29-fix-coverage-api-auth-redirect
-status: proposed
+status: approved
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L16@2026-12-29T05:00:35Z
 gap_ids:
@@ -19,11 +19,13 @@ pitch: >-
   HTTP status and stage) should flip testing.coverage_measured from false
   to true on the next audit. No CI changes, no new deps, low risk.
 opened:    2026-12-29
-approved:  null
+approved:  2026-12-29
 done:      null
 ---
 
 # Fix the Authorization-header leak in `coverage_api.py` so the artifact download stops 401-ing
+
+> **Decision (autonomous decider, 2026-12-29): approved.** Targeted two-chunk bug fix for a well-diagnosed Authorization-header leak on cross-host redirect in services/auditor/coverage_api.py that is the sole remaining blocker for the already-shipped coverage pipeline flipping testing.coverage_measured false→true. Diagnosis verified against the code: _get_bytes calls urlopen(_request(url, token)) and the except clause currently flattens to type name only, matching the proposal's claims. Stdlib-only fix avoids adding requests/httpx as a runtime dep; chunk 2's status/stage notes make any residual failure diagnosable on the first post-merge audit row, honoring the dogfood clause. Main risk is the handler missing an edge case in the GitHub→Azure redirect shape, but chunk 2's richer _note names that specific failure so the next iteration is cheap. Principles: High Reliability §5: surface bad news early; Quality §7: a bug fix begins with a failing test; Flow & Lean §1: small batches, stdlib-only (eliminate waste); Mission: evidence over opinion — the remeasure audit row is the real falsificati.
 
 ## Hypothesis
 
