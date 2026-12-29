@@ -1,0 +1,221 @@
+{
+  "model": "qwen3.6:35b-a3b",
+  "base_url": "http://dolo-llm:11434",
+  "ollama_version": "0.23.1",
+  "ran_at": "2026-12-23T04:44:09Z",
+  "timeout_s": 450,
+  "num_entries": 12,
+  "availability_pct": 91.67,
+  "summary": {
+    "latency_s": {
+      "p50": 228.339,
+      "p90": 375.282,
+      "max": 388.776,
+      "mean": 250.058,
+      "n": 11
+    },
+    "tokens_per_second": {
+      "p50": 9.07,
+      "p90": 9.84,
+      "max": 9.85,
+      "mean": 8.977,
+      "n": 11
+    },
+    "errors": {
+      "count": 1,
+      "kinds": {
+        "timeout": 1
+      }
+    },
+    "by_task_type": {
+      "failure_triage": {
+        "n": 3,
+        "ok": 3,
+        "latency_s": {
+          "p50": 151.497,
+          "p90": 154.893,
+          "max": 154.893,
+          "mean": 149.177,
+          "n": 3
+        },
+        "tokens_per_second": {
+          "p50": 9.84,
+          "p90": 9.85,
+          "max": 9.85,
+          "mean": 9.84,
+          "n": 3
+        }
+      },
+      "pr_review": {
+        "n": 6,
+        "ok": 6,
+        "latency_s": {
+          "p50": 228.339,
+          "p90": 313.32,
+          "max": 337.401,
+          "mean": 256.508,
+          "n": 6
+        },
+        "tokens_per_second": {
+          "p50": 8.74,
+          "p90": 9.11,
+          "max": 9.13,
+          "mean": 8.887,
+          "n": 6
+        }
+      },
+      "proposal_decision": {
+        "n": 3,
+        "ok": 2,
+        "latency_s": {
+          "p50": 375.282,
+          "p90": 388.776,
+          "max": 388.776,
+          "mean": 382.029,
+          "n": 2
+        },
+        "tokens_per_second": {
+          "p50": 7.79,
+          "p90": 8.12,
+          "max": 8.12,
+          "mean": 7.955,
+          "n": 2
+        }
+      }
+    }
+  },
+  "entries": [
+    {
+      "id": "proposal-decision-2026-11-15-add-codeowners",
+      "task_type": "proposal_decision",
+      "ok": true,
+      "latency_s": 375.282,
+      "tokens_per_second": 8.12,
+      "eval_tokens": 2745,
+      "prompt_tokens": 10897,
+      "response_tail": "rational need, and the proposal itself concedes it mostly checks an audit box. I will abandon it to keep WIP focused on higher-value experiments, particularly the strategic priority around local model utilization; a future proposal should only introduce CODEOWNERS when multi-owner review or enforced gating is in scope.\", \"principles\": [\"Eliminate waste\", \"YAGNI\", \"Mission: evidence over opinion\"]}",
+      "error": null
+    },
+    {
+      "id": "failure-triage-01",
+      "task_type": "failure_triage",
+      "ok": true,
+      "latency_s": 154.893,
+      "tokens_per_second": 9.83,
+      "eval_tokens": 1499,
+      "prompt_tokens": 298,
+      "response_tail": "{\"label\": \"missing directory /home/steve/repos/dolios\"}",
+      "error": null
+    },
+    {
+      "id": "pr-review-18",
+      "task_type": "pr_review",
+      "ok": true,
+      "latency_s": 313.32,
+      "tokens_per_second": 8.74,
+      "eval_tokens": 2525,
+      "prompt_tokens": 6733,
+      "response_tail": "hunk discipline.\n\n{\"decision\": \"approve\", \"reasoning\": \"The PR correctly implements chunk-3 by introducing ci_api.py to fetch GitHub Actions metrics, updating audit.py to merge API data and graduate ci.* fields from not_measured, and adding comprehensive tests. It handles offline/authenticated modes gracefully, contains no secrets or destructive operations, and maintains atomic chunk discipline.\"}",
+      "error": null
+    },
+    {
+      "id": "pr-review-19",
+      "task_type": "pr_review",
+      "ok": true,
+      "latency_s": 228.989,
+      "tokens_per_second": 8.68,
+      "eval_tokens": 1745,
+      "prompt_tokens": 7759,
+      "response_tail": " remeasure dispatch description and is safe to merge pending CI.\n\n{\"decision\": \"approve\", \"reasoning\": \"The PR correctly appends a fresh audit row to history.jsonl reflecting the adoption of GitHub Actions CI, with metrics accurately updated and no scope creep, secrets, or destructive operations. The change aligns perfectly with the remeasure dispatch description and is safe to merge pending CI.\"}",
+      "error": null
+    },
+    {
+      "id": "proposal-decision-2026-11-15-add-security-md",
+      "task_type": "proposal_decision",
+      "ok": true,
+      "latency_s": 388.776,
+      "tokens_per_second": 7.79,
+      "eval_tokens": 2700,
+      "prompt_tokens": 12437,
+      "response_tail": "hat the reporting channel isn't actively monitored or the GitHub toggle isn't enabled\u2014was explicitly acknowledged as a human follow-up and does not invalidate the compliance baseline. This aligns with the mission's preference for cheap, evidence-backed experiments and small-batch improvements.\", \"principles\": [\"Mission: evidence over opinion\", \"Small batches\", \"High Reliability & Safety Culture\"]}",
+      "error": null
+    },
+    {
+      "id": "failure-triage-02",
+      "task_type": "failure_triage",
+      "ok": true,
+      "latency_s": 151.497,
+      "tokens_per_second": 9.85,
+      "eval_tokens": 1467,
+      "prompt_tokens": 357,
+      "response_tail": "{\"label\": \"git branch creation failed\"}",
+      "error": null
+    },
+    {
+      "id": "pr-review-20",
+      "task_type": "pr_review",
+      "ok": true,
+      "latency_s": 337.401,
+      "tokens_per_second": 8.59,
+      "eval_tokens": 2655,
+      "prompt_tokens": 7797,
+      "response_tail": "measure` dispatch intent. The visible diff is clean and safe to merge pending CI.\n\n{\"decision\": \"approve\", \"reasoning\": \"The PR correctly appends the post-measurement audit row, accurately reflects the adoption of GitHub Actions, and helpfully documents a known auditor artifact in a new memory file. Changes are strictly scoped to audit history and docs, with no secrets or destructive operations.\"}",
+      "error": null
+    },
+    {
+      "id": "pr-review-21",
+      "task_type": "pr_review",
+      "ok": true,
+      "latency_s": 227.823,
+      "tokens_per_second": 9.13,
+      "eval_tokens": 1929,
+      "prompt_tokens": 4670,
+      "response_tail": "{\"decision\": \"approve\", \"reasoning\": \"The PR correctly drafts a single proposal file addressing the specified compliance gap, adheres to the required template and frontmatter conventions, and contains no scope creep, secrets, or destructive operations. It is ready for auto-merge pending CI.\"}",
+      "error": null
+    },
+    {
+      "id": "proposal-decision-2026-11-15-adopt-coverage-measurement",
+      "task_type": "proposal_decision",
+      "ok": false,
+      "latency_s": 450.096,
+      "tokens_per_second": null,
+      "eval_tokens": null,
+      "prompt_tokens": null,
+      "response_tail": null,
+      "error": "timeout"
+    },
+    {
+      "id": "failure-triage-03",
+      "task_type": "failure_triage",
+      "ok": true,
+      "latency_s": 141.14,
+      "tokens_per_second": 9.84,
+      "eval_tokens": 1364,
+      "prompt_tokens": 359,
+      "response_tail": "{\"label\": \"git push failed with exit code 128\"}",
+      "error": null
+    },
+    {
+      "id": "pr-review-22",
+      "task_type": "pr_review",
+      "ok": true,
+      "latency_s": 228.339,
+      "tokens_per_second": 9.11,
+      "eval_tokens": 1923,
+      "prompt_tokens": 4961,
+      "response_tail": "decision\": \"approve\", \"reasoning\": \"The PR correctly implements the autonomous-coder dispatch by adding exactly one proposal file and one memory file, adhering to naming conventions and scope constraints. It properly addresses the compliance gap with a clear, reversible default and explicitly delegates the irreversible licensing decision to the human reviewer, making it safe to merge pending CI.\"}",
+      "error": null
+    },
+    {
+      "id": "pr-review-23",
+      "task_type": "pr_review",
+      "ok": true,
+      "latency_s": 203.175,
+      "tokens_per_second": 9.07,
+      "eval_tokens": 1679,
+      "prompt_tokens": 5181,
+      "response_tail": "{\"decision\": \"approve\", \"reasoning\": \"The PR correctly adds a single proposal file at the required path and cites the exact gap ID in the frontmatter. It contains no scope creep, secrets, or destructive operations, and is a well-structured draft ready for human review.\"}",
+      "error": null
+    }
+  ]
+}

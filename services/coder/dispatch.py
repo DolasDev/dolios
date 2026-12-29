@@ -31,8 +31,11 @@ import datetime
 import hashlib
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -68,6 +71,14 @@ def _file_digest(repo_path: str, rel: str) -> str | None:
             return hashlib.sha256(fh.read()).hexdigest()
     except OSError:
         return None
+
+
+def _has_conflict_markers(root: str, rel: str) -> bool:
+    try:
+        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as fh:
+            return any(ln.startswith(("<<<<<<< ", ">>>>>>> ")) for ln in fh)
+    except OSError:
+        return False  # resolved by deleting the file
 
 
 class GuardrailError(RuntimeError):
@@ -477,6 +488,78 @@ class Dispatcher:
                 pass  # don't double-fault during cleanup
         return record
 
+    # -- repair ------------------------------------------------------------ #
+    def repair(self, repo_name: str, branch: str, instructions: str) -> dict:
+        """Merge base into one of the loop's open PR branches, let claude fix
+        what's wrong, and push (never force).
+
+        Works in a scratch worktree on a detached HEAD, so the shared checkout
+        is untouched and a tick killed mid-repair can't block the next one.
+        """
+        self.preflight()
+        repo_path = self._resolve_repo(repo_name)
+        base = self.cfg.base_branch
+        if (not branch.startswith(self.cfg.branch_prefix + "/") or ".." in branch
+                or not re.fullmatch(r"[\w./-]+", branch)):
+            raise GuardrailError(f"refusing to repair '{branch}': not a "
+                                 f"{self.cfg.branch_prefix}/ branch")
+
+        parent = tempfile.mkdtemp(prefix="dolios-repair-")
+        tree = os.path.join(parent, "tree")
+        cost, pushed = 0.0, False
+        git = self._git(tree)
+        try:
+            self.r.git(["fetch", "origin", base, branch], repo_path)
+            self.r.git(["worktree", "add", "--detach", tree, f"origin/{branch}"],
+                       repo_path)
+            start = git("rev-parse", "HEAD").strip()
+            conflicted: list[str] = []
+            try:
+                git("merge", "--no-edit", f"origin/{base}")
+            except subprocess.CalledProcessError:
+                conflicted = git("diff", "--name-only", "--diff-filter=U").split("\n")
+                conflicted = [p for p in conflicted if p]
+                if not conflicted:
+                    raise
+            merge_note = (
+                f"`{base}` has been merged into this checkout and left conflict "
+                f"markers in: {', '.join(conflicted)}. Resolve them, keeping the "
+                f"intent of both sides." if conflicted
+                else f"`{base}` is already merged into this checkout, cleanly.")
+            result = self.r.claude(
+                f"{instructions}\n\n# State of the checkout\n\n{merge_note}\n\n"
+                f"Do not commit, push, or switch branches; the dispatcher does "
+                f"that.", tree)
+            cost = float(result.get("total_cost_usd", 0.0))
+
+            left = [p for p in conflicted if _has_conflict_markers(tree, p)]
+            if left:
+                raise GuardrailError(f"unresolved conflict markers in {left}")
+            git("add", "-A")
+            if conflicted or git("status", "--porcelain").strip():
+                git("commit", "-m", f"auto-coder: repair {branch}")
+            if git("rev-parse", "HEAD").strip() == start:
+                raise GuardrailError("repair made no changes")
+            git("push", "origin", f"HEAD:refs/heads/{branch}")
+            pushed = True
+        except subprocess.CalledProcessError as exc:
+            detail = (exc.stderr or exc.stdout or str(exc)).strip()[-300:]
+            raise GuardrailError(f"repair of '{branch}' failed: {detail}") from exc
+        finally:
+            record = {
+                "ts": self.r.now(),
+                "iso": datetime.datetime.fromtimestamp(self.r.now()).isoformat(),
+                "repo": repo_name, "task_id": f"repair:{branch}",
+                "branch": branch, "cost_usd": cost, "pushed": pushed,
+            }
+            self._append_ledger(record)
+            try:
+                self.r.git(["worktree", "remove", "--force", tree], repo_path)
+            except Exception:
+                pass  # scratch dir; don't mask the real error
+            shutil.rmtree(parent, ignore_errors=True)
+        return record
+
     # -- chunk-mode helpers ----------------------------------------------- #
     def _check_chunk_idempotent(self, branch: str, repo_path: str) -> None:
         """Refuse if a PR already exists for this chunk's deterministic branch.
@@ -542,6 +625,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--preflight-only", action="store_true")
     ap.add_argument("--proposal-path",
                     help="enable chunk-mode: relative path to the proposal markdown")
+    ap.add_argument("--repair-branch",
+                    help="repair this open PR branch instead of starting new work")
     ap.add_argument("--chunk-index", type=int,
                     help="enable chunk-mode: 1-based index of the chunk this run lands")
     args = ap.parse_args(argv)
@@ -557,6 +642,12 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.preflight_only:
             print(json.dumps({"ok": True, **disp.preflight()}, indent=2, default=str))
+            return 0
+        if args.repair_branch:
+            if not (args.repo and args.instructions):
+                raise GuardrailError("--repair-branch needs --repo and --instructions")
+            record = disp.repair(args.repo, args.repair_branch, args.instructions)
+            print(json.dumps({"ok": True, "record": record}, indent=2, default=str))
             return 0
         if not (args.repo and args.task and args.instructions):
             raise GuardrailError("--repo, --task and --instructions are required")

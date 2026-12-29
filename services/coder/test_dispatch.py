@@ -669,6 +669,110 @@ def test_real_gate_auto_refreshes_expired_token():
     assert out["decision"] == "dispatch"
 
 
+# --------------------------------------------------------------------------- #
+# Repair mode: against real git, since merge behaviour is the whole point
+# --------------------------------------------------------------------------- #
+def _sh(cwd, *args):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                          cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def _repair_setup(tmp, claude, *, conflict=True, gate="dispatch"):
+    """origin + checkout; branch auto/coder/x diverged from main on f.txt."""
+    origin, repo = os.path.join(tmp, "origin.git"), os.path.join(tmp, "repo")
+    _sh(tmp, "init", "-q", "--bare", "-b", "main", origin)
+    _sh(tmp, "clone", "-q", origin, repo)
+    _sh(repo, "config", "user.name", "t")
+    _sh(repo, "config", "user.email", "t@t")
+
+    def commit(name, text):
+        with open(os.path.join(repo, name), "w") as fh:
+            fh.write(text)
+        _sh(repo, "add", "-A")
+        _sh(repo, "commit", "-qm", name)
+
+    _sh(repo, "checkout", "-q", "-B", "main")
+    commit("f.txt", "base\n")
+    _sh(repo, "push", "-q", "origin", "main")
+    _sh(repo, "checkout", "-q", "-b", "auto/coder/x")
+    commit("f.txt", "branch\n")
+    _sh(repo, "push", "-q", "origin", "auto/coder/x")
+    _sh(repo, "checkout", "-q", "main")
+    commit("f.txt" if conflict else "g.txt", "main\n")
+    _sh(repo, "push", "-q", "origin", "main")
+    cfg = d.Config(allowlist={"dolios": repo},
+                   budget=d.Budget(ledger_path=os.path.join(tmp, "l.jsonl")))
+    disp = d.Dispatcher(cfg, d.Runners(
+        gate_decide=lambda: {"decision": gate, "reason": "test"},
+        git=d._real_git, claude=claude, gh=lambda a, c: "", now=lambda: 1.0))
+    return disp, repo, origin
+
+
+def _write(cwd, name, text):
+    with open(os.path.join(cwd, name), "w") as fh:
+        fh.write(text)
+
+
+def test_repair_resolves_conflict_and_leaves_the_shared_checkout_alone():
+    seen = {}
+
+    def claude(prompt, cwd):
+        seen.update(prompt=prompt, cwd=cwd)
+        _write(cwd, "f.txt", "both\n")
+        return {"total_cost_usd": 0.3}
+
+    with tempfile.TemporaryDirectory() as tmp:
+        disp, repo, origin = _repair_setup(tmp, claude)
+        _write(repo, "f.txt", "someone's uncommitted edit\n")
+        before = _sh(origin, "rev-parse", "auto/coder/x").strip()
+        rec = disp.repair("dolios", "auto/coder/x", "fix the conflict")
+        assert _sh(origin, "show", "auto/coder/x:f.txt") == "both\n"
+        # Fast-forward of the old head (no force-push), with main merged in.
+        _sh(origin, "merge-base", "--is-ancestor", before, "auto/coder/x")
+        _sh(origin, "merge-base", "--is-ancestor", "main", "auto/coder/x")
+        assert seen["cwd"] != repo and not os.path.exists(seen["cwd"])
+        assert "f.txt" in seen["prompt"] and "fix the conflict" in seen["prompt"]
+        with open(os.path.join(repo, "f.txt")) as fh:
+            assert fh.read() == "someone's uncommitted edit\n"
+        assert _sh(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+        assert len(_sh(repo, "worktree", "list").splitlines()) == 1
+        assert rec["pushed"] and rec["cost_usd"] == 0.3
+        with open(disp.cfg.budget.ledger_path) as fh:
+            assert json.loads(fh.read())["cost_usd"] == 0.3
+
+
+def test_repair_refuses_to_push_leftover_conflict_markers():
+    with tempfile.TemporaryDirectory() as tmp:
+        disp, repo, origin = _repair_setup(tmp, lambda p, c: {"total_cost_usd": 0.1})
+        before = _sh(origin, "rev-parse", "auto/coder/x")
+        assert "conflict" in _expect_guardrail(
+            lambda: disp.repair("dolios", "auto/coder/x", "fix"))
+        assert _sh(origin, "rev-parse", "auto/coder/x") == before
+        assert len(_sh(repo, "worktree", "list").splitlines()) == 1
+
+
+def test_repair_that_changes_nothing_is_an_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        disp, repo, _ = _repair_setup(tmp, lambda p, c: {}, conflict=False)
+        # Bring the branch up to date first, so the base merge is a no-op too.
+        disp.repair("dolios", "auto/coder/x", "sync")
+        assert "no changes" in _expect_guardrail(
+            lambda: disp.repair("dolios", "auto/coder/x", "fix"))
+
+
+def test_repair_honours_gate_and_only_touches_the_loops_own_branches():
+    def never(p, c):
+        raise AssertionError("claude must not run")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        disp, *_ = _repair_setup(tmp, never, gate="hold")
+        _expect_guardrail(lambda: disp.repair("dolios", "auto/coder/x", "fix"))
+    with tempfile.TemporaryDirectory() as tmp:
+        disp, *_ = _repair_setup(tmp, never)
+        for branch in ("main", "feature/y", "auto/coder/../../main"):
+            _expect_guardrail(lambda b=branch: disp.repair("dolios", b, "fix"))
+
+
 def _run_standalone():
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
     failed = 0
