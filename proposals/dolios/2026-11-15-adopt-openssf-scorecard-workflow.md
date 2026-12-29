@@ -203,6 +203,13 @@ repo; no reason to spread it.
      second proposal can do that after the first run produces a
      score worth linking to.
 
+   - **Amended (PR review, 2026-12-29): use v2.6.0 with
+     `fail_on_publish_error: true`.** v2.5.0 contains Scorecard v5.6.0, which
+     can exit 0 when a scan fails, so a green first run would prove little.
+     v2.6.0 contains v5.7.0, which exits 1 again. The new input makes a
+     rejected publish fail the run instead of only warning. `actions/checkout`
+     follows the repo's own move to v7.0.1.
+
 One chunk is enough. More than one would be padding — this is a
 single-file add on an already-live CI surface.
 
