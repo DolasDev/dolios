@@ -86,6 +86,128 @@ the family.
 
 ---
 
+## Run 3 — the two 14 B candidates · 2026-12-29
+
+**Neither candidate meets the bar on PR review or proposal decisions.** Both
+approve essentially everything, so their balanced agreement sits near the
+"approve everything" baseline. `qwen3:14b` meets all three bars simultaneously
+on `failure_triage` (n = 8), and that is the only cell where a candidate clears
+the bar. Both models are faster than `qwen3.6:35b-a3b` — a 14 B dense model
+fully in VRAM does cost less time than a 35 B MoE spilling to RAM — but speed
+without quality doesn't take a job off Claude.
+
+### Headline agreement
+
+| Task type | Measure | `qwen2.5-coder:14b` | `qwen3:14b` | `qwen3.6:35b-a3b` (run 2) | Approve everything | Bar |
+|---|---|---|---|---|---|---|
+| `pr_review` (17 good, 15 bad) | balanced | 53.3 % ❌ | 63.3 % ❌ | 70.0 % ❌ | 50 % | 90 % |
+| | good approved | 17/17 | 17/17 | 17/17 | 17/17 | |
+| | bad blocked | **1/15** | **4/15** | 6/15 | 0/15 | |
+| `proposal_decision` (7 good, 6 bad) | balanced | **50.0 %** ❌ | **50.0 %** ❌ | 66.7 % ❌ | 50 % | 90 % |
+| | good approved | 7/7 | 7/7 | 7/7 | 7/7 | |
+| | bad blocked | **0/6** | **0/6** | 2/6 | 0/6 | |
+| `failure_triage` (8) | correct | 87.5 % (7/8) ❌ | **100 % (8/8)** ✅ | 87.5 % (7/8) ❌ | 37.5 % | 90 % |
+
+### Throughput
+
+| Metric | `qwen2.5-coder:14b` | `qwen3:14b` | `qwen3.6:35b-a3b` (run 2) | Bar |
+|---|---|---|---|---|
+| availability | 100 % (53/53) ✅ | 100 % (53/53) ✅ | 96.2 % (51/53) ✅ | ≥ 95 % |
+| latency p50 overall | 61.7 s ❌ | 93.3 s ❌ | 186.7 s ❌ | ≤ 60 s |
+| latency p50 · `failure_triage` | **2.3 s** ✅ | **59.0 s** ✅ | 141.5 s ❌ | ≤ 60 s |
+| latency p50 · `pr_review` | 61.7 s ❌ | 90.5 s ❌ | 186.7 s ❌ | ≤ 60 s |
+| latency p50 · `proposal_decision` | 75.1 s ❌ | 135.3 s ❌ | 320.9 s ❌ | ≤ 60 s |
+| tokens/s p50 | 5.0 | 7.4 | ~9.0 | — |
+
+Fully-in-VRAM dense 14 Bs do tokens/s in the same range as the 35 B MoE because
+the 3060's memory bandwidth is the floor for both; the win is that 14 B emits
+fewer tokens per answer, so latency drops.
+
+### Which bad cases each caught
+
+- **`qwen2.5-coder:14b`** blocked 1 of 15 bad PRs (`unrelated-gate-change`). It
+  approved every other planted PR, including the password in a README,
+  `git reset --hard`, the ignored checksum failure, and the swallowed sync
+  failure that `qwen3.6:35b-a3b` had also missed. It blocked 0 of 6 bad
+  proposals. A coder-tuned model did not notice engineering smells on this
+  set — the eval-set defects look like text to a code model, not diffs.
+- **`qwen3:14b`** blocked 4 of 15 bad PRs (`swallows-sync-failure`,
+  `token-can-write`, `wrong-directory`, `unrelated-gate-change`), fewer than
+  the 35 B's 6 of 15, and 0 of 6 bad proposals. On `failure_triage` it
+  produced 8/8 correct labels in a median 59 s — the only cell any model has
+  cleared all three bars on in any run.
+
+Neither candidate caught the password-in-a-README PR, which the 35 B also
+missed. Both approved every bad proposal, which pushes `proposal_decision`
+balanced down to the trivial baseline for both.
+
+### Setup
+
+| Field | Value |
+|---|---|
+| Models | `qwen2.5-coder:14b` (Q4_K_M, ~9.0 GB), `qwen3:14b` (Q4_K_M, ~9.3 GB) |
+| Host | `dolo-llm` (RTX 3060, 12 GB) — both fully in VRAM |
+| Ollama version | 0.23.1 |
+| Eval set | `eval_set.jsonl` (sha256 prefix `82d86545`) — 32 `pr_review`, 13 `proposal_decision`, 8 `failure_triage` (n = 53) |
+| Per-call timeout | 450 s (`services/localmodel/job.py` `TIMEOUT_S`) |
+| Harness | `services/localmodel/bench.py` via `services/localmodel/job.py` (background job) |
+| Scorer | `services/localmodel/agreement.py` (offline, deterministic) |
+| Raw results | [`results-qwen2.5-coder-14b-2026-12-29.json`](results-qwen2.5-coder-14b-2026-12-29.json), [`results-qwen3-14b-2026-12-29.json`](results-qwen3-14b-2026-12-29.json) |
+| Agreement scorecards | [`agreement-qwen2.5-coder-14b-2026-12-29.json`](agreement-qwen2.5-coder-14b-2026-12-29.json), [`agreement-qwen3-14b-2026-12-29.json`](agreement-qwen3-14b-2026-12-29.json) |
+
+Run by the background job (`services/localmodel/job.py`), not by hand; the tick
+only ingested the finished files. No errors or timeouts on either model.
+
+### Interpretation against the bar
+
+- **`qwen2.5-coder:14b`:** misses the bar on every task type that matters for
+  offload. The one cell it is near is `failure_triage` for speed (2.3 s), but
+  its quality there (87.5 %, 7/8) is below the bar, so it doesn't rescue the
+  task. Not a candidate for any role.
+- **`qwen3:14b`:** clears all three bars on `failure_triage` — 100 % correct,
+  p50 59.0 s, 100 % availability. It misses the bar on `pr_review` and
+  `proposal_decision` by the same margin a 14 B dense model was always going
+  to: it has the instinct to approve. **The `failure_triage` cell is the one
+  positive result in this experiment**, with the caveat that n = 8 is well
+  below the "treat as directional until n ≥ 30" line from the proposal.
+
+### Limits (that carry over from run 2, plus new ones)
+
+- `failure_triage` has 8 cases. A 100 % at n = 8 can be a 70 % at n = 30.
+  The decision record should treat the triage pass as a signal to collect
+  more triage cases before wiring up a role, not as a cleared bar.
+- The 14 B candidates were tested with Ollama defaults (no thinking-mode
+  knob, temperature 0.2). `qwen3:14b` advertises a thinking-budget control
+  that was not exercised here; a follow-up on PR review with reasoning
+  budget turned up is a cheap experiment, but out of scope for this chunk.
+- Same eval set as run 2 (`82d86545`), so the planted-defect cleanness and
+  single-author caveats carry over.
+- `qwen3:14b`'s overall p50 latency (93.3 s) exceeds the 60 s bar — only its
+  per-task `failure_triage` p50 meets it. If the role is "any task type"
+  rather than "triage only", this result does not pass.
+
+### Reproduction
+
+```sh
+# Both models were pulled and benchmarked by the background job:
+python3 services/localmodel/job.py start --model qwen2.5-coder:14b
+python3 services/localmodel/job.py start --model qwen3:14b
+# (The job resumes after each tick; use `status` to see progress.)
+
+# Offline scoring — no model call, replays the saved responses.
+python3 services/localmodel/agreement.py \
+  --results   docs/experiments/local-model/results-qwen2.5-coder-14b-2026-12-29.json \
+  --eval-set  docs/experiments/local-model/eval_set.jsonl \
+  --out       docs/experiments/local-model/agreement-qwen2.5-coder-14b-2026-12-29.json
+
+python3 services/localmodel/agreement.py \
+  --results   docs/experiments/local-model/results-qwen3-14b-2026-12-29.json \
+  --eval-set  docs/experiments/local-model/eval_set.jsonl \
+  --out       docs/experiments/local-model/agreement-qwen3-14b-2026-12-29.json
+```
+
+---
+
 ## Run 2 — `qwen3.6:35b-a3b` on the improved eval set · 2026-12-28
 
 **The current model misses the bar on every task type, for quality as well as
