@@ -138,7 +138,7 @@ umbrella).
   per `[[0005-gitleaks-action-v2-dead-use-v3]]`, never ship a bare
   `@vN` on a Node-based action.
 
-- [ ] **Chunk 3 — Teach the auditor to read coverage from the latest
+- [x] **Chunk 3 — Teach the auditor to read coverage from the latest
   successful main-branch CI run.** (a) New file
   `services/auditor/coverage_api.py`, modeled on `ci_api.py`: given a
   resolved `(owner, repo)` and a token, GET

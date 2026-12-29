@@ -105,10 +105,13 @@ def test_not_measured_is_a_structured_list_at_snapshot_root():
         assert isinstance(nm, list) and nm
         for entry in nm:
             assert set(entry.keys()) >= {"path", "tool", "needs"}, entry
-        # Spot-check: the CI metrics the first proposal calls out are present.
+        # Spot-check: deferred metrics the first proposal calls out are present.
+        # `testing.coverage_percent` graduated out of this list in the chunk-3
+        # change of 2026-11-15-adopt-coverage-measurement; use another
+        # still-deferred testing metric as the testing-area spot-check.
         paths = {e["path"] for e in nm}
         assert "ci.test_runs_on_pr" in paths
-        assert "testing.coverage_percent" in paths
+        assert "testing.flake_rate" in paths
 
 
 # --------------------------------------------------------------------------- #
