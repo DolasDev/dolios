@@ -139,7 +139,7 @@ artifact is present and unexpired on the latest successful push-to-main
   reading a non-null `coverage_percent`. That's the metric's job and
   this proposal's Measurement plan.
 
-- [ ] **Chunk 2 — Make `coverage_api`'s failure `_note` carry the HTTP
+- [x] **Chunk 2 — Make `coverage_api`'s failure `_note` carry the HTTP
   status and the failing stage.** Per memory
   `[[0012-auditor-notes-should-name-http-status-and-stage]]`, the current
   catch-all surfaces only `type(exc).__name__` = `"HTTPError"`, which

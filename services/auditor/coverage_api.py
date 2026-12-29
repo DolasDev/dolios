@@ -125,7 +125,12 @@ def gh_coverage(owner: str, repo: str, *, token: str | None) -> dict:
             f"{GH_API}/repos/{owner}/{repo}/actions/workflows/ci.yml/runs"
             f"?branch=main&status=success&per_page=5"
         )
-        runs_payload = _get_json(runs_url, token)
+        try:
+            runs_payload = _get_json(runs_url, token)
+        except urllib.error.HTTPError as exc:
+            return _not_measured(
+                f"coverage artifact fetch failed at /runs?branch=main (HTTP {exc.code})"
+            )
         runs = runs_payload.get("workflow_runs") or []
         if not runs:
             return _not_measured(
@@ -136,7 +141,12 @@ def gh_coverage(owner: str, repo: str, *, token: str | None) -> dict:
             return _not_measured("latest successful ci.yml run missing an id")
 
         artifacts_url = f"{GH_API}/repos/{owner}/{repo}/actions/runs/{run_id}/artifacts"
-        artifacts_payload = _get_json(artifacts_url, token)
+        try:
+            artifacts_payload = _get_json(artifacts_url, token)
+        except urllib.error.HTTPError as exc:
+            return _not_measured(
+                f"coverage artifact fetch failed at /runs/{{id}}/artifacts (HTTP {exc.code})"
+            )
         artifacts = artifacts_payload.get("artifacts") or []
         coverage_artifact = next(
             (a for a in artifacts if a.get("name") == "coverage-json"), None
@@ -151,7 +161,12 @@ def gh_coverage(owner: str, repo: str, *, token: str | None) -> dict:
                 f"coverage-json artifact on run {run_id} missing archive_download_url"
             )
 
-        blob = _get_bytes(archive_url, token)
+        try:
+            blob = _get_bytes(archive_url, token)
+        except urllib.error.HTTPError as exc:
+            return _not_measured(
+                f"coverage artifact fetch failed at archive_download_url (HTTP {exc.code})"
+            )
         with zipfile.ZipFile(io.BytesIO(blob)) as zf:
             json_name = next(
                 (n for n in zf.namelist() if n.endswith(".json")), None
@@ -168,7 +183,7 @@ def gh_coverage(owner: str, repo: str, *, token: str | None) -> dict:
         zipfile.BadZipFile,
     ) as exc:
         return _not_measured(
-            f"coverage artifact fetch failed ({type(exc).__name__})"
+            f"coverage artifact fetch failed (network/parse error: {type(exc).__name__})"
         )
 
     percent = payload.get("totals", {}).get("percent_covered")
