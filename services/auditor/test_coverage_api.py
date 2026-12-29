@@ -181,6 +181,66 @@ def test_bytes_fetch_drops_auth_on_cross_host_redirect():
     assert out["coverage_source_run_id"] == 999
 
 
+def test_404_on_artifacts_names_stage_and_status():
+    """A 404 on the /runs/{id}/artifacts listing step surfaces that stage
+    and the HTTP status in the `_note` (not just the exception class name),
+    so the audit row distinguishes it from a 401 on the download step."""
+    def _dispatch(req, timeout=None):
+        url = req.full_url
+        if "/actions/workflows/ci.yml/runs" in url:
+            return _FakeResp(
+                json.dumps({"workflow_runs": [{"id": 4242}]}).encode()
+            )
+        if "/actions/runs/4242/artifacts" in url:
+            hdrs = email.message.Message()
+            raise urllib.error.HTTPError(
+                url=url, code=404, msg="Not Found", hdrs=hdrs, fp=None,
+            )
+        raise AssertionError(f"unexpected urlopen URL: {url}")
+
+    with mock.patch("urllib.request.urlopen", _dispatch):
+        out = coverage_api.gh_coverage("acme", "r", token="t")
+    assert out["coverage_measured"] is False
+    assert out["coverage_percent"] is None
+    assert "/runs/{id}/artifacts" in out["_note"]
+    assert "HTTP 404" in out["_note"]
+
+
+def test_401_on_download_names_stage_and_status():
+    """A 401 on the archive_download_url step (e.g. Azure rejects a leaked
+    Bearer token) surfaces that stage and HTTP status in `_note`, so we
+    can tell "auth leaked across redirect" apart from "token scope wrong
+    on the runs listing"."""
+    archive_url = (
+        "https://api.github.com/repos/acme/r/actions/artifacts/999/zip"
+    )
+
+    def _dispatch(req, timeout=None):
+        url = req.full_url
+        if "/actions/workflows/ci.yml/runs" in url:
+            return _FakeResp(
+                json.dumps({"workflow_runs": [{"id": 999}]}).encode()
+            )
+        if "/actions/runs/999/artifacts" in url:
+            return _FakeResp(json.dumps({"artifacts": [{
+                "name": "coverage-json",
+                "archive_download_url": archive_url,
+            }]}).encode())
+        if url == archive_url:
+            hdrs = email.message.Message()
+            raise urllib.error.HTTPError(
+                url=url, code=401, msg="Unauthorized", hdrs=hdrs, fp=None,
+            )
+        raise AssertionError(f"unexpected urlopen URL: {url}")
+
+    with mock.patch("urllib.request.urlopen", _dispatch):
+        out = coverage_api.gh_coverage("acme", "r", token="t")
+    assert out["coverage_measured"] is False
+    assert out["coverage_percent"] is None
+    assert "archive_download_url" in out["_note"]
+    assert "HTTP 401" in out["_note"]
+
+
 def test_zip_corrupt_returns_not_measured():
     """The archive_download_url returned something that isn't a valid zip —
     the function must degrade to not_measured with a zip-flagged `_note`."""
