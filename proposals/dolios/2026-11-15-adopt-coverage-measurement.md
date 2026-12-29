@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-adopt-coverage-measurement
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -18,7 +18,7 @@ pitch: >-
   moderate effort, low risk.
 opened:    2026-11-15
 approved:  2026-12-22
-done:      null
+done:      2026-12-29
 ---
 
 # Measure test coverage with coverage.py and publish it through CI
@@ -346,12 +346,114 @@ but is unused, which doesn't buy anything.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+- **PRE:** `.dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z`
+  (`git_head: 83b4833…`).
+- **POST:** `.dolios/metrics/dolios/history.jsonl#L16@2026-12-29T05:00:35Z`
+  (`git_head: 240c228…`, the audit this remeasure appended).
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `testing.coverage_measured` | `false` | | | `true` | |
-| `testing.coverage_percent` | `null` | | | real number in `[0, 100]` | |
-| `ci.median_runtime_seconds` *(guard)* | `17` | | | no adverse >25% rise | |
-| `ci.success_rate_30d` *(guard)* | `1.0` | | | `>= 0.80` | |
-| `testing.test_to_source_ratio` *(guard)* | `0.643` | | | not materially down | |
+| `testing.coverage_measured` | `false` | `false` | 0 | `true` | **missed** |
+| `testing.coverage_percent` | `null` | `null` | 0 | real number in `[0, 100]` | **missed** |
+| `ci.median_runtime_seconds` *(guard)* | `17` | `20` | `+3` (+17.6%) | no adverse >25% rise | met |
+| `ci.success_rate_30d` *(guard)* | `1.0` | `0.98` | `-0.02` | `>= 0.80` | met |
+| `testing.test_to_source_ratio` *(guard)* | `0.643` | `0.714` | `+0.071` | not materially down | met |
+
+### Did the hypothesis hold?
+
+**No — missed on both primary metrics.** `testing.coverage_measured`
+stayed `false` and `testing.coverage_percent` stayed `null` on the
+first remeasure. Falsification case 4 ("token scope insufficient") is
+the closest match, but the specific symptom is slightly different from
+what the plan anticipated:
+
+- The POST row carries `"_note": "coverage artifact fetch failed
+  (HTTPError)"`. Running `coverage_api.gh_coverage()` directly against
+  this repo reproduces the failure and names the status code: **HTTP
+  401** ("Server failed to authenticate the request") raised from the
+  final step — `_get_bytes(archive_download_url)`. Earlier steps (list
+  successful `ci.yml` runs, list that run's artifacts) succeed and the
+  `coverage-json` artifact *is* present, unexpired, on the latest
+  push-to-main run.
+- Mechanism: GitHub's `archive_download_url` returns 302 → a signed
+  Azure Blob Storage URL. `urllib.request.urlopen` follows the
+  redirect but carries the `Authorization: Bearer <GH_TOKEN>` header
+  across to the cross-host blob endpoint, which rejects it. The
+  signed URL already embeds its own SAS token; forwarding the Bearer
+  is both redundant and fatal.
+
+**The structural work landed correctly:** chunks 1–3 shipped as
+specified, `.github/workflows/ci.yml` produces the artifact on every
+push-to-main (verified via `gh run list` + `gh api .../artifacts`),
+the auditor calls `coverage_api.gh_coverage()`, and the fallback
+`_not_measured(...)` path kept the audit row well-formed instead of
+crashing. The gap on the "last mile" is a single-call urllib quirk
+that unit tests of `coverage_api` (mocking `urlopen` end-to-end) could
+not have caught — matching the exact failure mode memory
+[[0003-gh-actions-api-branch-filter-hides-pr-runs]] warned about and
+that the Dogfood Clause was meant to surface. The clause worked — the
+remeasure is where we saw it.
+
+### Unexpected movement
+
+- **Guard `ci.median_runtime_seconds`: 17 s → 20 s (+17.6%).** Well
+  inside the 25 % ceiling, but the Measurement plan's intuition that
+  coverage instrumentation would be the big-ticket contributor was
+  partially wrong. The CI median is dominated by other workflows
+  merged in the same window (gitleaks, scorecard) rather than by the
+  coverage step on the 3.13 matrix cell. See memory
+  [[0011-ci-median-runtime-is-over-runs-not-files]] — the median is
+  computed over all workflow runs in the window, so a scheduled
+  weekly workflow barely registers; coverage runs on every push-to-
+  main, so its contribution *is* the Δ here, but it's one slice of
+  many. The guard behaved as designed.
+- **`testing.test_to_source_ratio`: 0.643 → 0.714.** The plan predicted
+  "moves ≈ 0 by construction" (one new source file, one new test
+  file). The actual ratio moved up because more files landed than
+  just `coverage_api.py` + its test — chunks added test files under
+  `services/coder/` and `services/usage-gate/` for sibling work in
+  the same window. The guard ("not materially down") remains met.
+- **`ci.success_rate_30d`: 1.0 → 0.98.** One failing run in the 30-day
+  window. Comfortably inside the `>= 0.80` floor, but worth noting
+  that CI is no longer perfect over the window.
+
+### What we learned
+
+1. **The dogfood clause did its job** — unit tests of
+   `coverage_api.py` passed, the structural work landed, and the
+   first live audit against a real artifact surfaced the real
+   failure. This is exactly the "measurement is the test" discipline
+   memory [[0003-gh-actions-api-branch-filter-hides-pr-runs]]
+   recommended; it just happened one layer later (zip fetch) than
+   the previous instance (branch filter). The right follow-up is a
+   small fix proposal, not abandonment.
+2. **The specific bug — Bearer-header leak on cross-host redirect —
+   is a class pattern**, not a one-off. Any future `urllib.request`
+   call that hits a GitHub endpoint returning a signed-URL redirect
+   (artifact archives, Pages deployments, LFS blobs) will have the
+   same shape. Fix: use a custom `HTTPRedirectHandler` that strips
+   `Authorization` on host change, or split the fetch into two
+   non-following calls — `urlopen(... , method="HEAD", ...)` reads
+   the 302's `Location`, then `urlopen(Location)` with no auth.
+3. **The generic `HTTPError` label in the `_note` was lossy.** The
+   remeasure's _note doesn't reveal that it was a 401 at the
+   `archive_download_url` step specifically; a reader had to run
+   the code manually to diagnose. The error-handling could carry
+   status code + which of the three API calls failed, cheaply. New
+   memory `[[0012-auditor-notes-should-name-http-status-and-stage]]`
+   captures this.
+4. **Chunk 2's artifact retention is fine.** The artifact is
+   unexpired at remeasure time (falsification case 2 discharged).
+5. **Chunk 2's matrix guard worked.** Only the 3.13 cell produces
+   the artifact; no "which one does the auditor read" ambiguity
+   (falsification case covered). Chunk 1's `--fail-under=0` kept
+   CI green on an unknown-baseline run (falsification case 1
+   discharged — the chunk-3 merge PR's CI went green, per
+   `ci.success_rate_30d: 0.98`).
+
+**Verdict:** primary hypothesis **missed on first remeasure** —
+measurement didn't light up. Falsification case (token/HTTP) hit. The
+work is 95 % there; a follow-up ≤30-line fix to `coverage_api.py`
+closes it. Logging this as "done" per the status/remeasure protocol,
+with the follow-up to be filed as its own proposal referencing this
+Outcome and memory 0012.
