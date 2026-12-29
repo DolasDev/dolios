@@ -113,7 +113,7 @@ prior run is premature.
 One execution-PR-sized chunk. The gap is a single-file add on a live-CI
 repo; no reason to spread it.
 
-- [ ] **Chunk 1 — Add `.github/workflows/scorecard.yml` using
+- [x] **Chunk 1 — Add `.github/workflows/scorecard.yml` using
       `ossf/scorecard-action@v2.5.0`, pinned by commit SHA.**
    - Path: **`.github/workflows/scorecard.yml`** (exact —
      `services/auditor/audit.py:310` does a bare
@@ -202,6 +202,13 @@ repo; no reason to spread it.
      badge to README is ergonomic polish, not the metric. A
      second proposal can do that after the first run produces a
      score worth linking to.
+
+   - **Amended (PR review, 2026-12-29): use v2.6.0 with
+     `fail_on_publish_error: true`.** v2.5.0 contains Scorecard v5.6.0, which
+     can exit 0 when a scan fails, so a green first run would prove little.
+     v2.6.0 contains v5.7.0, which exits 1 again. The new input makes a
+     rejected publish fail the run instead of only warning. `actions/checkout`
+     follows the repo's own move to v7.0.1.
 
 One chunk is enough. More than one would be padding — this is a
 single-file add on an already-live CI surface.
