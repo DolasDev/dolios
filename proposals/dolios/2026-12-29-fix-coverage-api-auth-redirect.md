@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-29-fix-coverage-api-auth-redirect
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L16@2026-12-29T05:00:35Z
 gap_ids:
@@ -20,7 +20,7 @@ pitch: >-
   to true on the next audit. No CI changes, no new deps, low risk.
 opened:    2026-12-29
 approved:  2026-12-29
-done:      null
+done:      2026-12-29
 ---
 
 # Fix the Authorization-header leak in `coverage_api.py` so the artifact download stops 401-ing
@@ -346,14 +346,56 @@ one can land without the other.
 
 ## Outcome
 
-> *Populated at `done` time, as a follow-up PR. Until then, this
-> section reads: "TBD — appended after the re-measure step."*
+Remeasure audit row: `.dolios/metrics/dolios/history.jsonl#L18@2026-12-29T09:30:52Z`
+(`git_head: e65c2ce`). Baseline citation: line 16 (`2026-12-29T05:00:35Z`,
+`git_head: 240c228`), as recorded in the frontmatter.
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `testing.coverage_measured` | `false` | TBD | TBD | `true` | TBD |
-| `testing.coverage_percent` | `null` | TBD | TBD | real number in `[0.0, 100.0]` | TBD |
+| `testing.coverage_measured` | `false` | `true` | `false → true` | `true` | met |
+| `testing.coverage_percent` | `null` | `87.2` | `null → 87.2` | real number in `[0.0, 100.0]` | met |
+| `ci.median_runtime_seconds` (guard) | `20` | `26` | `+6 s` | `≈ 0 (±2 s)` | partial |
+| `ci.success_rate_30d` (guard) | `0.98` | `0.99` | `+0.01` | `>= 0.80` | met |
+| `testing.test_to_source_ratio` (guard) | `0.714` | `0.724` | `+0.010` | `≈ 0 by construction` | met |
 
-- **Did the hypothesis hold?** TBD.
-- **Unexpected movement** in other metrics (intended or otherwise): TBD.
-- **What we learned**, for the next proposal of this kind: TBD.
+- **Did the hypothesis hold?** Yes — fully, on the first dogfood remeasure.
+  `testing.coverage_measured` flipped `false → true` and
+  `testing.coverage_percent` populated at `87.2`, well inside the predicted
+  `[0.0, 100.0]` range. The diagnosis in the parent proposal (the parent's
+  Outcome section plus memory `[[0012-auditor-notes-should-name-http-status-and-stage]]`'s
+  "Bonus lesson") was exactly right: a single urllib Authorization-leak on the
+  GitHub → Azure 302. The `testing-b2bebce2d9` gap is absent from the POST
+  row's `gaps:` array, consistent with success thresholds 1–3. Chunk 2's
+  richer `_note` never had to fire here, but is now in place as the shape
+  memory 0012 prescribes for future failure modes.
+
+- **Unexpected movement** in other metrics (intended or otherwise):
+  `ci.median_runtime_seconds` moved `+6 s` (20 → 26) instead of the
+  predicted `≈ 0 (±2 s)`. The proposal added no CI workflow, and the
+  coverage step was already landing green pre-fix, so the fix itself can't
+  be the cause. The most likely explanation (per memory
+  `[[0011-ci-median-runtime-is-over-runs-not-files]]`) is window-composition
+  noise: the median is over runs in the 30-day window, and the chunk-1 /
+  chunk-2 / remeasure PRs added a handful of per-PR runs in the last ~6
+  hours while older/cheaper runs rolled out of the window. Guard verdict
+  logged as `partial` rather than `met` to honour falsifiability
+  discipline — this is a stricter read than "it's clearly noise, call it
+  met", but the point of a guard is to flag movement, not to explain it
+  away. The other guards moved as expected: success rate rose marginally,
+  test-to-source ratio moved from 0.714 → 0.724 (both numerator and
+  denominator grew by 1, consistent with chunk 1's `+1 test / +1 source
+  file` prediction; chunk 2 added two tests to an existing file, not
+  counted separately).
+
+- **What we learned**, for the next proposal of this kind: when a shipped
+  pipeline's "last-mile" metric fails with a lossy `_note`, the cheapest
+  path to closure is almost always "read the live integration's actual
+  status/stage once, then write the exact-shape fix" rather than "run
+  another end-to-end rewrite". The two-chunk size here (auth-strip +
+  richer-note) matched the problem's shape. For the `_note`-shape work
+  (chunk 2) specifically: landing it alongside the primary fix — rather
+  than waiting for a future failure — paid for itself even though chunk 2's
+  improved diagnostics weren't needed on *this* remeasure, because the
+  improved shape is now available at zero marginal cost for any future
+  `coverage_api` / `ci_api` failure. Confirms memory 0012's "require
+  stage+status in the `_note`" discipline as a near-free addition.
