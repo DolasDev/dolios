@@ -85,6 +85,13 @@ SECRET_PATTERNS = [
     ("generic_pem", re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----")),
 ]
 
+# GitHub's `[bot]` convention appears in the local part of a commit-author
+# email as `…[bot]@…` (e.g. `dependabot[bot]@users.noreply.github.com`). The
+# `[` and `]` characters aren't valid in an RFC-5321 email local part, so
+# human addresses can't structurally match; IGNORECASE guards any `[BOT]@`
+# variant.
+_BOT_EMAIL_RE = re.compile(r"\[bot\]@", re.IGNORECASE)
+
 
 # --------------------------------------------------------------------------- #
 # Helpers
@@ -167,6 +174,7 @@ def audit_commits(repo: Path) -> dict:
     # distinct authors
     authors_out = _git(repo, "log", since, "--pretty=format:%ae")
     authors = {a.strip() for a in authors_out.splitlines() if a.strip()}
+    human_authors = {a for a in authors if not _BOT_EMAIL_RE.search(a)}
     return {
         "count": commits,
         "lookback_days": LOOKBACK_DAYS,
@@ -177,6 +185,7 @@ def audit_commits(repo: Path) -> dict:
         ),
         "max_lines_changed": max(sizes) if sizes else 0,
         "distinct_authors": len(authors),
+        "human_distinct_authors": len(human_authors),
     }
 
 
@@ -550,18 +559,18 @@ def derive_gaps(metrics: dict) -> list[dict]:
             "proposed_action": "Add SECURITY.md naming a reporting channel and a response SLA.",
         })
 
-    distinct_authors = metrics["commits"].get("distinct_authors", 0)
-    if not docs["codeowners_present"] and distinct_authors > 1:
+    human_authors = metrics["commits"].get("human_distinct_authors", 0)
+    if not docs["codeowners_present"] and human_authors > 1:
         gaps.append({
             "area": "review",
             "severity": "low",
             "frameworks": ["DORA: Streamlining change approval"],
             "summary": "No CODEOWNERS",
             "detail": (
-                f"Repo has {distinct_authors} distinct commit authors in the "
-                f"last {metrics['commits'].get('lookback_days', 90)} days but "
-                "no CODEOWNERS routing — reviewers are assigned by whoever "
-                "the PR author remembers to ping."
+                f"Repo has {human_authors} distinct human commit authors "
+                f"in the last {metrics['commits'].get('lookback_days', 90)} "
+                "days but no CODEOWNERS routing — reviewers are assigned "
+                "by whoever the PR author remembers to ping."
             ),
             "proposed_action": (
                 "Add CODEOWNERS once CI is in place and required-reviews can enforce it."

@@ -433,23 +433,36 @@ def _codeowners_gaps(metrics):
 def test_codeowners_gap_absent_for_solo_author_repo():
     docs = {"license_present": True, "security_md_present": True,
             "codeowners_present": False}
-    commits = {"count": 3, "distinct_authors": 1, "lookback_days": 90}
+    commits = {"count": 3, "distinct_authors": 1,
+               "human_distinct_authors": 1, "lookback_days": 90}
     assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
 
 
-def test_codeowners_gap_present_for_multi_author_repo_and_detail_names_count():
+def test_codeowners_gap_present_for_multi_human_author_repo_and_detail_names_count():
     docs = {"license_present": True, "security_md_present": True,
             "codeowners_present": False}
-    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    commits = {"count": 5, "distinct_authors": 2,
+               "human_distinct_authors": 2, "lookback_days": 90}
     gaps = _codeowners_gaps(_clean_metrics(docs=docs, commits=commits))
     assert len(gaps) == 1
-    assert "2 distinct commit authors" in gaps[0]["detail"]
+    assert "2 distinct human commit authors" in gaps[0]["detail"]
 
 
-def test_codeowners_gap_absent_when_file_present_even_with_multi_author():
+def test_codeowners_gap_absent_when_only_bot_pushes_the_second_author():
+    """The real-repo-today case: distinct_authors counts a human + a bot, but
+    human_distinct_authors == 1 so the CODEOWNERS gap stays silent."""
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 5, "distinct_authors": 2,
+               "human_distinct_authors": 1, "lookback_days": 90}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+def test_codeowners_gap_absent_when_file_present_even_with_multi_human_authors():
     docs = {"license_present": True, "security_md_present": True,
             "codeowners_present": True}
-    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    commits = {"count": 5, "distinct_authors": 2,
+               "human_distinct_authors": 2, "lookback_days": 90}
     assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
 
 
@@ -458,6 +471,71 @@ def test_codeowners_gap_absent_when_commits_lack_distinct_authors():
             "codeowners_present": False}
     commits = {"count": 0, "note": "no commits in lookback window or not a git repo"}
     assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+def test_codeowners_gap_absent_for_pre_bot_fix_history_row():
+    """Back-compat: a history row written before this chunk landed lacks the
+    `human_distinct_authors` key entirely. The `.get(…, 0)` default must
+    suppress the gap (same conservative shape the 2026-12-23 fix used for
+    the no-git edge), so re-analyzing old history doesn't spuriously fire."""
+    docs = {"license_present": True, "security_md_present": True,
+            "codeowners_present": False}
+    commits = {"count": 5, "distinct_authors": 2, "lookback_days": 90}
+    assert _codeowners_gaps(_clean_metrics(docs=docs, commits=commits)) == []
+
+
+# --------------------------------------------------------------------------- #
+# Bot-author exclusion — the counts the gap gates on
+# --------------------------------------------------------------------------- #
+def _commit_with_author(repo: Path, filename: str, author_email: str,
+                        author_name: str = "someone", msg: str = "c"):
+    """Make one commit with an explicit author identity (not the configured
+    user.email), so we can simulate a repo with mixed human + bot authors."""
+    (repo / filename).write_text("content\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    when = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": author_name,
+        "GIT_AUTHOR_EMAIL": author_email,
+        "GIT_COMMITTER_NAME": author_name,
+        "GIT_COMMITTER_EMAIL": author_email,
+        "GIT_AUTHOR_DATE": when,
+        "GIT_COMMITTER_DATE": when,
+    }
+    subprocess.run(["git", "commit", "-q", "-m", msg], cwd=repo, check=True, env=env)
+
+
+def test_audit_commits_excludes_bot_authors_from_human_count():
+    """A dependabot[bot]@… author counts toward distinct_authors (back-compat)
+    but not toward human_distinct_authors."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.email", "dev@x"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.name", "dev"], cwd=repo, check=True)
+        _commit_with_author(repo, "a.py", "alice@example.com", "alice")
+        _commit_with_author(
+            repo, "b.py",
+            "49699333+dependabot[bot]@users.noreply.github.com", "dependabot[bot]",
+        )
+        c = a.audit_commits(repo)
+        assert c["distinct_authors"] == 2
+        assert c["human_distinct_authors"] == 1
+
+
+def test_audit_commits_counts_two_human_authors_as_two_humans():
+    """Two distinct human emails → both counts agree at 2."""
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.email", "dev@x"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.name", "dev"], cwd=repo, check=True)
+        _commit_with_author(repo, "a.py", "alice@example.com", "alice")
+        _commit_with_author(repo, "b.py", "bob@example.com", "bob")
+        c = a.audit_commits(repo)
+        assert c["distinct_authors"] == 2
+        assert c["human_distinct_authors"] == 2
 
 
 # --------------------------------------------------------------------------- #
