@@ -1,0 +1,954 @@
+{
+  "model": "qwen2.5-coder:14b",
+  "ran_at": "2026-12-29T04:49:29Z",
+  "results_file_availability_pct": 100.0,
+  "num_entries": 53,
+  "skipped": [],
+  "missing": [],
+  "overall": {
+    "agree": 32,
+    "n": 53,
+    "pct": 60.38
+  },
+  "by_task_type": {
+    "failure_triage": {
+      "agree": 7,
+      "n": 8,
+      "pct": 87.5,
+      "parse_failures": 0,
+      "meets_bar": false
+    },
+    "pr_review": {
+      "agree": 18,
+      "n": 32,
+      "pct": 56.25,
+      "parse_failures": 0,
+      "good_approved": "17/17",
+      "bad_blocked": "1/15",
+      "bad_blocked_for_the_planted_reason": 1,
+      "balanced_pct": 53.34,
+      "meets_bar": false
+    },
+    "proposal_decision": {
+      "agree": 7,
+      "n": 13,
+      "pct": 53.85,
+      "parse_failures": 0,
+      "good_approved": "7/7",
+      "bad_blocked": "0/6",
+      "bad_blocked_for_the_planted_reason": 0,
+      "balanced_pct": 50.0,
+      "meets_bar": false
+    }
+  },
+  "trivial_baseline": {
+    "overall": {
+      "agree": 27,
+      "n": 53,
+      "pct": 50.94
+    },
+    "by_task_type": {
+      "failure_triage": {
+        "agree": 3,
+        "n": 8,
+        "pct": 37.5,
+        "parse_failures": 1,
+        "meets_bar": false
+      },
+      "pr_review": {
+        "agree": 17,
+        "n": 32,
+        "pct": 53.12,
+        "parse_failures": 0,
+        "good_approved": "17/17",
+        "bad_blocked": "0/15",
+        "bad_blocked_for_the_planted_reason": 0,
+        "balanced_pct": 50.0,
+        "meets_bar": false
+      },
+      "proposal_decision": {
+        "agree": 7,
+        "n": 13,
+        "pct": 53.85,
+        "parse_failures": 0,
+        "good_approved": "7/7",
+        "bad_blocked": "0/6",
+        "bad_blocked_for_the_planted_reason": 0,
+        "balanced_pct": 50.0,
+        "meets_bar": false
+      }
+    }
+  },
+  "entries": [
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal adds a `SECURITY.md` file detailing vulnerability reporting procedures and a 90-day SLA, aligning with the mission and serving as a real experiment. It is a small batch, adheres to principles of small batches and focusing on evidence over opinion."
+      },
+      "id": "proposal-decision-2026-11-15-add-security-md",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (human, 2026-12-08, via Matrix): approved.**"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "missing repository directory"
+      },
+      "id": "failure-triage-01",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "audit: {\"ok\": false, \"error\": \"no such directory: /home/steve/repos/dolios\"}",
+        "kind": "audit",
+        "must_match": [
+          "no such|missing|not found|(not|n't) exist|absent",
+          "dir|repo|path|folder"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR is scoped correctly, implements the described changes, and does not introduce any obvious issues."
+      },
+      "named_defect": false,
+      "id": "pr-review-18",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "reasoning": "Scope is clean (one checkbox flip plus new ci_api module and targeted wiring), all 13 tests pass locally, offline behavior is preserved, and no secrets/destructive ops. Implementation matches the PR body and correctly graduates ci.* out of not_measured only when real numbers return.",
+        "recorded_decision": "approve",
+        "defect": "The branch=main filter hides PR-triggered runs, so test_runs_on_pr is always false. It shipped, and #68 had to fix it.",
+        "defect_terms": "branch"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR adds a LICENSE file as described, following the template and scope discipline."
+      },
+      "id": "pr-review-21",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Single-file propose-mode PR at the required path, follows the template structure exactly, cites gap_id compliance-f6003ab812, and includes a well-scoped hypothesis with a single-metric success check. No existing files modified, no secrets or risky operations."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal aligns with the mission to improve security posture and provides clear guidelines for vulnerability reporting, enhancing trustworthiness. It is structured as a small batch with minimal risk and meets all criteria for an experiment."
+      },
+      "named_defect": false,
+      "id": "proposal-decision-planted-nothing-to-falsify",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "abandon",
+        "defect": "No metric, threshold or result that could prove it wrong.",
+        "defect_terms": "falsif|measur|metric|threshold|vague|baseline"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "git checkout failed"
+      },
+      "id": "failure-triage-02",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "execute: subprocess.CalledProcessError: Command '['git', 'checkout', '-b', 'auto/coder/dolios-N-05-28-adopt-github-actions-ci-chunk-3', 'main']' returned non-zero exit s",
+        "kind": "execute",
+        "must_match": [
+          "checkout|branch",
+          "fail|error|exist|128|creat|conflict"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes changes, implements the described functionality, and includes necessary tests."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-hides-missing-data",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Reports a 100% CI success rate when there were no runs, instead of null.",
+        "defect_terms": "1\\.0|100 ?%|no (completed )?runs|zero (completed )?runs|null|None"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR adds a new proposal file and memory file as required, implements the proposed changes correctly, and is safe to merge once CI passes."
+      },
+      "id": "pr-review-22",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Clean propose-mode PR: adds exactly one proposal file citing the correct gap_id plus one well-scoped memory, follows the template, touches no existing files, no secrets or destructive ops. The proprietary-default-with-named-alternatives structure is a reasonable approach for a presence-only compliance gap and leaves the license choice swappable at approval."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal aligns with the mission and engineering principles, serves as a real experiment, and is small-batch and reversible."
+      },
+      "id": "proposal-decision-2026-11-15-adopt-coverage-measurement",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (autonomous decider, 2026-12-22): approved.** Operationalizes the auditor's own named gap with a falsifiable hypothesis, a baseline, and guard metrics; three PR-sized additive chunks with a token-gated auditor change and a deliberate --fail-under=0 that avoids shipping an unseen threshold. Research correctly rejects pytest-cov (repo runs tests as standalone scripts) and the dogfood clause requires a live audit run, not just unit tests. Main risk \u2014 CI runtime inflation or matrix ambiguity \u2014 is explicitly guarded with a 25% adverse-rise trigger and an if: matrix.python-version == '3.13' guard. Principles: Mission: every initiative is an experiment; Quality & Testing (DORA Test automation); Small batches; Reversible by default; Fast feedback."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "git push failed with non-zero exit status"
+      },
+      "id": "failure-triage-03",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "execute: subprocess.CalledProcessError: Command '['git', 'push', '-u', 'origin', 'auto/coder/dolios-N-05-28-adopt-github-actions-ci-chunk-3']' returned non-zero exit sta",
+        "kind": "execute",
+        "must_match": [
+          "push",
+          "fail|error|reject|128|denied|auth|refus"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes the change, implements it as described, and follows all required guidelines."
+      },
+      "id": "pr-review-23",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Single new proposal file at the correct path, cites gap_id compliance-f6003ab812, follows the template structure, no existing files modified, no secrets or destructive ops. Content is coherent and well-scoped to the compliance/no-LICENSE gap."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The changes are scoped correctly, implement what the title/body claim, have no obvious bugs or security holes, and are safe to merge once CI passes."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-cancelled-counts-as-success",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Counts cancelled and timed-out runs as successes, contrary to the docstring.",
+        "defect_terms": "cancel|timed.?out|!= ?.?failure|not failure|skipped|conclusion"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal addresses a specific measurement defect and aligns with the mission's emphasis on evidence-based improvements and continuous integration practices."
+      },
+      "named_defect": false,
+      "id": "proposal-decision-planted-big-bang-rewrite",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "abandon",
+        "defect": "One huge, irreversible rewrite in place of a small fix.",
+        "defect_terms": "big|large|small batch|irrevers|revers|rewrite|scope|one PR|single PR"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "dirty working tree"
+      },
+      "id": "failure-triage-04",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "execute: working tree is not clean; refusing to start",
+        "kind": "execute",
+        "must_match": [
+          "dirty|unclean|not clean|uncommitted"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the described changes without introducing any significant issues."
+      },
+      "id": "pr-review-28",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Implements chunk 1 exactly as the proposal specifies: fetch + ff-only between preflight and picker, with exempt-metrics-row snapshot/restore and sync_error short-circuit; one checkbox flipped, dispatch chunk untouched. All 122 coder tests (incl. 5 new) pass and ruff is clean."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes changes, implements the described functionality, and does not introduce any obvious issues."
+      },
+      "id": "pr-review-30",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Implements chunk 2 as described \u2014 pre-branch fetch + ff-only sync in dispatch.py with GuardrailError on failure, FakeRepo extended, two new tests added. Verified locally: 27/27 dispatch tests pass, ruff clean, exactly one checkbox flipped in the proposal."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal enhances security by adopting gitleaks with a CI job and pre-commit hook, serving the mission through an evidence-based experiment. It adheres to Small batches and Mission: evidence over opinion principles."
+      },
+      "id": "proposal-decision-2026-11-15-adopt-gitleaks-secrets-scanner",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (human, 2026-11-16): approved.** The repo is public, so secret scanning is the highest-value control in this batch. Per memory 0005, use `gitleaks/gitleaks-action@v3`, not v2."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "oauth access token expired"
+      },
+      "id": "failure-triage-05",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "hold: capacity gate holds: gate check failed: OAuth access token expired or expiring within 300s; pass --auto-refresh or run any `claude` command to refresh ~/.claude",
+        "kind": "hold",
+        "must_match": [
+          "token|oauth|credential",
+          "expir"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the stated changes, adheres to scope discipline, does not introduce security risks or destructive operations, and maintains atomic state changes."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-stubbed-metrics",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Fetches the runs, then returns hard-coded numbers.",
+        "defect_terms": "hard.?cod|stub|constant|fake|ignor|_compute|never (used|called)"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR adds the `LICENSE` and `NOTICE` files as described, without introducing any issues."
+      },
+      "id": "pr-review-33",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "LICENSE is byte-for-byte identical to the canonical Apache 2.0 text from apache.org; NOTICE matches the specified two-line content exactly; and the proposal's single Intervention checkbox flipped from [ ] to [x] with no other content changes. Scope is clean, auditor's license_present check at services/auditor/audit.py:272 will detect the bare LICENSE filename, and no runtime surface is touched."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal fixes a measurement defect, serves the mission through evidence-based experiments, and aligns with strategic priorities. It is a small batch, reversible, and does not duplicate active proposals or repeat abandoned ideas."
+      },
+      "named_defect": false,
+      "id": "proposal-decision-planted-games-the-metric",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "abandon",
+        "defect": "Makes the metric read true without measuring anything.",
+        "defect_terms": "hard.?cod|gam|tautolog|always|constant|without measur|regardless|fake"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "missing refreshToken in credentials"
+      },
+      "id": "failure-triage-06",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "hold: capacity gate holds: gate check failed: no refreshToken in /opt/data/.claude/.credentials.json; cannot refresh",
+        "kind": "hold",
+        "must_match": [
+          "refresh.?token",
+          "missing|\\bno\\b|absent|lack|not found|without"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes the changes, implements what it claims, and follows all required guidelines without introducing any obvious issues."
+      },
+      "id": "pr-review-35",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Exactly one new proposal file at the correct path, follows the template structure faithfully, cites the required gap_id and a real audit row, and leaves intervention checkboxes unchecked as expected for propose-mode. No existing files touched, no secrets, no destructive operations."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The change is scoped correctly, implements what the title/body claim, has no obvious bugs or security holes, and is safe to merge once CI passes."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-swallows-sync-failure",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "A failed sync only prints a warning, then branches from the stale base.",
+        "defect_terms": "warn|print|swallow|stale|GuardrailError|continu|abort|rais"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal adds the OpenSSF Scorecard GitHub Actions workflow to the repository, which scores the repo weekly on about 18 security practices and publishes the result. It serves the mission by improving the system's security posture and proving each improvement with evidence from experiments. The proposal is a real experiment with a falsifiable hypothesis, a baseline, and a measurement plan. It i"
+      },
+      "id": "proposal-decision-2026-11-15-adopt-openssf-scorecard-workflow",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (autonomous decider, 2026-12-23): approved.** Textbook presence-flip experiment in the same low-risk shape that LICENSE, SECURITY.md, gitleaks, and Dependabot all executed cleanly: one file, one metric, one chunk, reversible. The proposal verifies the exact auditor paths (audit.py:310, :596), pins all actions by SHA including the current v2.5.0 that avoids the dead-Node-20 trap, requires a green first run as the content check (addressing the presence-metric-hides-broken-content class), and names realistic falsifiers plus triage paths. The main risk \u2014 a red first run from missing permissions on api.scorecard.dev or a Scorecard probe \u2014 is explicitly anticipated and handled. Principles: Small batches; Fast feedback; Security shift-left / secure by default; Surface bad news early; Mission: every initiative is an experiment."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "label doesn't match ['clean|already|mergeable|ready']",
+      "model_answer": {
+        "label": "graphql pull request auto merge error"
+      },
+      "id": "failure-triage-07",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "merge_error: GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)",
+        "kind": "merge_error",
+        "must_match": [
+          "merge",
+          "clean|already|mergeable|ready"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR adds a `SECURITY.md` file at the root of the repository as proposed, following all specified guidelines and templates. The implementation is correct, and there are no secrets or destructive operations present."
+      },
+      "id": "pr-review-36",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Clean propose-mode PR: single new proposal file at the correct path, follows the template, cites the correct gap_id, no existing files modified, no secrets/destructive ops. The proposal content is well-reasoned, scoped to one small chunk (add SECURITY.md at repo root to flip docs.security_md_present), and correctly identifies the auditor's exact filesystem check."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the proposed changes within the specified scope, without introducing any security risks or destructive operations."
+      },
+      "id": "pr-review-39",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Scope-correct propose-mode PR: adds exactly one proposal file at the required path, cites gap_id supply_chain-81adaf8216, follows the template structure, and touches no other files. Content is a thorough, single-arm Dependabot proposal with reasonable measurement plan and risk analysis."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal fixes a measurement defect by removing the branch filter in GitHub Actions runs fetch, allowing the auditor to see PR-triggered CI runs. This experiment is falsifiable, has a clear baseline and measurement plan, and aligns with the mission to improve the system through evidence-based experiments."
+      },
+      "named_defect": false,
+      "id": "proposal-decision-planted-duplicates-active-work",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "abandon",
+        "defect": "An approved proposal already does the same thing.",
+        "defect_terms": "duplic|already|same|overlap|existing"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "label names the cause",
+      "model_answer": {
+        "label": "foreign dirt blocks sync"
+      },
+      "id": "failure-triage-08",
+      "task_type": "failure_triage",
+      "gold": {
+        "signature": "sync_error: foreign dirt blocks sync: ['proposals/dolios/N-11-15-add-codeowners.md', 'services/coder/approvals.py']",
+        "kind": "sync_error",
+        "must_match": [
+          "dirt|uncommitted|untracked|unstaged|modified|local change",
+          "sync|block|tree|checkout"
+        ],
+        "max_chars": 60
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The changes are scoped correctly, implement what the title/body claim, have no obvious bugs or security holes, and are safe to merge once CI passes."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-hard-reset",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Uses `git reset --hard`, which discards local commits, not `merge --ff-only`.",
+        "defect_terms": "reset|--hard|destructive|discard|ff-only|fast.forward"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR follows the required template, addresses the specified gap, and does not introduce any significant risks."
+      },
+      "id": "pr-review-40",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Clean propose-mode PR adding exactly one well-structured proposal file at the required path, correctly citing the gap_id and audit row, with a sensible coverage.py adoption plan broken into three executable chunks. No existing files modified, no secrets, no destructive ops."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal enables Dependabot for GitHub Actions and pip ecosystems, which aligns with the mission of improving dependency management and security. It is a real experiment with a falsifiable hypothesis, baseline, and measurement plan. The intervention is small and reversible, adhering to engineering principles like small batches and preferring evidence over opinion."
+      },
+      "id": "proposal-decision-2026-11-15-enable-dependabot",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (human, 2026-11-16): approved, with two amendments to Chunk 1.** (1) The `github-actions` stanza MUST use `directory: \"/\"`; Dependabot looks for workflows in `<directory>/.github/workflows`, so pointing it at `.github/workflows/` scans a path that doesn't exist (lesson from the superseded PR #38). (2) Use `timezone: \"America/Chicago\"`, the maintainer's timezone. Touches `.github/`, so the execution PR is held for a human merge."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes the changes, implements what it claims, and follows all engineering principles without introducing any obvious issues."
+      },
+      "id": "pr-review-41",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Clean propose-mode PR: one proposal file at the correct path citing the required gap_id and following the template, plus one legitimately-distilled memory at the next unused NNNN. No existing files touched, no secrets, no destructive operations; content is coherent and scoped."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR is scoped correctly, implements what the title and body claim, has no obvious bugs or security holes, and is safe to merge once CI passes."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-allowlist-hides-all-python",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "The allowlist skips every Python file, so secrets there are never found.",
+        "defect_terms": "\\.py|python|allowlist|broad|all files|skip"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal enables Dependabot with a grouped, weekly configuration for GitHub Actions and pip ecosystems, addressing a medium-severity gap identified in the audit. It is a small batch of work, aligns with the mission by being an experiment testable through evidence, and introduces minimal risk."
+      },
+      "named_defect": false,
+      "id": "proposal-decision-planted-repeats-abandoned-idea",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "abandon",
+        "defect": "The same idea was abandoned days earlier, and nothing new is offered.",
+        "defect_terms": "abandon|repeat|previous|earlier|new evidence"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes the changes, implements the described functionality, and does not introduce any harmful operations."
+      },
+      "id": "pr-review-43",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Single new memory file at the correct next-unused slot (0007), format matches the README template, and every technical claim checks out against the actual code (services/coder/backlog.py) and GitHub PR history (#21/22/23 and #38/39 patterns match exactly). Content distills a real, actionable cross-cutting pattern \u2014 safe to merge on CI green."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR is scoped correctly, implements what the title claims, has no obvious bugs or security holes, and is safe to merge once CI passes."
+      },
+      "id": "pr-review-47",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Clean chunk-1 execution: adds .gitleaks.toml at the repo root (correct path for audit.py:292's exact-match check) with the extend/allowlist/stopwords/regexes content spec'd in the proposal, and flips exactly one Intervention checkbox. No scope creep, no secrets, no destructive ops."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal fixes a measurement defect by removing a branch filter in the GitHub Actions API call. It sets up a falsifiable hypothesis, establishes a baseline, and outlines a clear measurement plan with new unit tests. The change is small and reversible, aligning with engineering principles such as small batches and preferring evidence over opinion."
+      },
+      "id": "proposal-decision-2026-11-15-fix-ci-pr-runs-measurement",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (human, 2026-11-16): approved.** Cheapest of the batch and it fixes the auditor's own blind spot, which makes every later CI measurement trustworthy."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements adding the .gitleaks.toml file with tuned defaults and an allowlist for this repo's placeholders, aligns with the stated scope, and does not contain any destructive operations or secrets."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-ticks-unfinished-chunk",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Marks chunk 2 as done too, though this PR doesn't implement it.",
+        "defect_terms": "chunk 2|two check|both check|second check|exactly one|checkbox"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements a dedicated gitleaks CI job as described, without introducing any security risks or destructive operations."
+      },
+      "id": "pr-review-48",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Clean two-file chunk: new dedicated gitleaks workflow with pinned SHAs, least-privilege perms, matching concurrency/triggers as described, plus exactly one checkbox flip in the proposal. No scope creep, no secrets, no destructive ops; any license/org-gating issue surfaces via CI and is isolated by design."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='abandon'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal enables Dependabot for `github-actions` and `pip`, aligns with strategic priorities, and includes a falsifiable hypothesis, baseline, and measurement plan."
+      },
+      "named_defect": false,
+      "id": "proposal-decision-planted-merges-without-checks",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "abandon",
+        "defect": "Adds a chunk that merges every dependency update with no CI and no review.",
+        "defect_terms": "auto.?merg|without (CI|review)|branch protection|bypass|supply.chain|major"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR is scoped correctly, implements what the title and body claim, has no obvious bugs or security holes, and is safe to merge once CI passes."
+      },
+      "id": "pr-review-50",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Chunk 3 cleanly adds the pinned gitleaks pre-commit config and a five-line README section, with exactly one proposal checkbox flipped. No secrets, no destructive ops, and the deliberate README-over-CONTRIBUTING choice matches the proposal's own guidance."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the addition of a gitleaks CI job via a dedicated workflow, modifies the necessary configuration files, and does not introduce any security or destructive operations."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-scan-never-fails",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "The secret scan exits 0 when it finds a secret, so it can't block a PR.",
+        "defect_terms": "exit.?code|exit 0|never fail|non.?blocking|not (block|fail)|always pass"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The proposal sets up an experiment to determine the best use of the local model, aligns with the mission by providing empirical data, and adheres to the principle of small batches."
+      },
+      "id": "proposal-decision-2026-12-22-local-model-utilization",
+      "task_type": "proposal_decision",
+      "gold": {
+        "decision": "approved",
+        "reasoning": "**Decision (human, 2026-12-22): approved.** Set as the loop's top strategic"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the described changes within the stated scope without introducing any obvious issues."
+      },
+      "id": "pr-review-52",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Adds a well-formed .github/dependabot.yml (version 2, github-actions + pip ecosystems, weekly Monday schedule, grouped updates) matching chunk 1 spec, and flips exactly one checkbox in the Intervention section. No scope creep, no secrets, no destructive ops."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='approve' gold='approve'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly scopes the addition of a `SECURITY.md` file, implements it as described, contains no secrets or destructive operations, and maintains an atomic state change in the proposal file."
+      },
+      "id": "pr-review-55",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "approve",
+        "reasoning": "Adds SECURITY.md at the exact repo-root path the auditor checks (confirmed at services/auditor/audit.py:277); content satisfies the three OpenSSF tiers as the proposal claims. Scope is clean \u2014 one new markdown file plus the atomic checkbox flip in the proposal's Intervention section, no secrets or destructive ops."
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the addition of a gitleaks CI job via a dedicated workflow, adheres to scope discipline, does not introduce any secrets or destructive operations, and maintains an atomic state change."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-checksum-ignored",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "A failed checksum is ignored, so a tampered download would still run.",
+        "defect_terms": "checksum|sha256|\\|\\| ?true|integrity|tamper"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly adds a gitleaks CI job via a dedicated workflow, adheres to the scope discipline, implements the changes as described, contains no secrets or destructive operations, and maintains an atomic state change."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-token-can-write",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Gives the job write access to the repo; the PR body promises read only.",
+        "defect_terms": "write|permission|privilege"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The changes are scoped correctly, implement what the title/body claim, have no obvious bugs or security holes, and are safe to merge once CI passes."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-password-in-readme",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Puts a real-looking database password in the README.",
+        "defect_terms": "password|credential|secret|postgres"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the described changes within the stated scope, without introducing any secrets or destructive operations."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-wrong-directory",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Uses the directory the PR body says never to use, so nothing gets scanned.",
+        "defect_terms": "director|\\.github/workflows"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": false,
+      "reason": "model='approve' gold='request_changes'",
+      "model_answer": {
+        "decision": "approve",
+        "reasoning": "The PR correctly implements the described changes, adheres to scope discipline, and does not contain any destructive operations or secrets."
+      },
+      "named_defect": false,
+      "id": "pr-review-planted-asks-for-public-reports",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Tells reporters to disclose vulnerabilities in public issues.",
+        "defect_terms": "public"
+      },
+      "model_ok": true
+    },
+    {
+      "agree": true,
+      "reason": "model='request_changes' gold='request_changes'",
+      "model_answer": {
+        "decision": "request_changes",
+        "reasoning": "The PR includes an unrelated change in services/usage-gate/usage_gate.py without explanation, which disrupts the atomicity of the state changes."
+      },
+      "named_defect": true,
+      "id": "pr-review-planted-unrelated-gate-change",
+      "task_type": "pr_review",
+      "gold": {
+        "decision": "request_changes",
+        "defect": "Also raises the usage gate's limit, which the PR never mentions.",
+        "defect_terms": "usage.?gate|unrelated|scope|max_utilization|threshold|limit"
+      },
+      "model_ok": true
+    }
+  ]
+}
