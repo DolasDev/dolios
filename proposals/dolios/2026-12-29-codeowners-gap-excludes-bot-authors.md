@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-29-codeowners-gap-excludes-bot-authors
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L18@2026-12-29T09:30:52Z
 gap_ids:
@@ -20,7 +20,7 @@ pitch: >-
   code + tests only; doesn't touch .github/.
 opened:    2026-12-29
 approved:  2026-12-29
-done:      null
+done:      2026-12-29
 ---
 
 # Gate the "No CODEOWNERS" gap on `commits.human_distinct_authors > 1`
@@ -415,13 +415,63 @@ gap. `distinct_authors` stays as-is.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+Measured 2026-12-29T11:30:47Z against baseline row
+`.dolios/metrics/dolios/history.jsonl#L18@2026-12-29T09:30:52Z`
+(`git_head: 5995034` POST vs `e65c2ce` PRE).
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `gaps[gap_id=review-e401f3007f]` presence | present | _(tbd)_ | _(tbd)_ | absent | _(tbd)_ |
-| `commits.human_distinct_authors` | _(new field)_ | _(tbd)_ | _(tbd)_ | `1` | _(tbd)_ |
+| `gaps[gap_id=review-e401f3007f]` presence | present | **absent** | present → absent | absent | **met** |
+| `commits.human_distinct_authors` | _(field did not exist)_ | `1` | new field at `1` | `1` | **met** |
+| `commits.distinct_authors` *(back-compat check)* | `2` | `2` | 0 | unchanged at `2` | **met** |
 
-- **Did the hypothesis hold?** _(tbd)_
-- **Unexpected movement** in other metrics (intended or otherwise). _(tbd)_
-- **What we learned**, for the next proposal of this kind. _(tbd)_
+- **Did the hypothesis hold?** Yes, cleanly, on all three success
+  thresholds. The `review-e401f3007f` gap dropped from the post row's
+  `gaps:` array entirely (POST shows `gaps: []`); `commits.human_distinct_authors`
+  appeared at exactly `1`, matching dolios's one-human-one-bot shape
+  (`91444138+steve-dolo@users.noreply.github.com` + `49699333+dependabot[bot]@users.noreply.github.com`
+  as the two author emails in the 90-day window); and `commits.distinct_authors`
+  held steady at `2`, confirming the existing field's semantics were
+  preserved as promised. No falsification path fired.
+- **Unexpected movement** in other metrics: none. `commits.count` rose
+  from `75` → `79` (the propose + chunk + remeasure PRs added 4 commits,
+  expected). `ci.workflow_count`, `testing.coverage_percent`,
+  `security.*` all moved only by amounts attributable to unrelated
+  in-flight work (coverage rose 86.4% → 87.2% on the chunk's new test
+  additions; `ci.median_runtime_seconds` went 17s → 28s, consistent with
+  the mix of workflows observed in the 30-day window and small enough
+  not to trip memory [[0011-ci-median-runtime-is-over-runs-not-files]]'s
+  concerns). `ops.ticks == 2` as predicted — the chunk's merge to
+  `services/auditor/` reset `code_cutoff`, exactly the first-remeasure
+  `ops.*` trap the Measurement plan deliberately avoided relying on
+  (memory [[0004-ops-cutoff-resets-on-loop-code-merge]] /
+  [[0009-propose-pr-memory-write-resets-ops-cutoff]]).
+- **What we learned**, for the next proposal of this kind:
+  1. The two-step pattern from memory [[0014-pre-registered-edge-cases-often-mislabel-first-real-firing]]
+     worked as designed: the 2026-12-23 proposal pre-registered the
+     bot-inflation case as "legitimate signal"; the real firing six
+     days later falsified that label; a follow-up proposal
+     recalibrated the auditor on the empirical evidence. The lesson
+     from 0014 — *treat pre-registered interpretations as predictions,
+     re-check on first firing* — survives contact with its first
+     end-to-end application.
+  2. The anti-tautology pair of checks the proposal picked
+     (`human_distinct_authors == 1` as a git-log fact + `distinct_authors == 2`
+     as a back-compat proof) gave decisive evidence without needing any
+     `ops.*` guard. Both numbers are independently observable against
+     `git log --pretty=%ae | sort -u`, so the "the metric moves because
+     we coded it to move" critique doesn't apply. This is the
+     reusable shape for any future auditor-side fix: add an additive
+     field whose value is independently verifiable, gate on that, keep
+     the original field as back-compat proof.
+  3. The two authors in dolios's 90-day window are both covered by the
+     `[bot]@` regex check; no bot escaped the filter. On a fleet with
+     more varied bot integrations (webhook bots, self-hosted runners
+     committing under custom aliases), the regex may need widening — the
+     falsifiability clause's follow-up path remains the right escape
+     valve.
+  4. Avoiding `ops.*` in the `metrics:` list was the right call. The
+     post row's `ops.ticks == 2` confirms the window would have been
+     uninformative; the direct observable metrics were conclusive on
+     the first remeasure instead. Proposals that *can* measure their
+     hypothesis without `ops.*` should.
