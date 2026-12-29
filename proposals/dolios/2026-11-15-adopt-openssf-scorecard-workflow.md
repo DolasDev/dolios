@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-11-15-adopt-openssf-scorecard-workflow
-status: approved
+status: done
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z
 gap_ids:
@@ -18,7 +18,7 @@ pitch: >-
   public score and needs your merge (.github/).
 opened:    2026-11-15
 approved:  2026-12-23
-done:      null
+done:      2026-12-29
 ---
 
 # Adopt the official OpenSSF Scorecard GitHub Actions workflow
@@ -432,12 +432,76 @@ intervention.
 
 ## Outcome
 
-> *TBD — appended after the re-measure step.*
+> Re-measured 2026-12-29. PRE row:
+> `.dolios/metrics/dolios/history.jsonl#L7@2026-11-15T03:30:56Z`
+> (`git_head: 83b4833`). POST row: same file, last line,
+> `audited_at: 2026-12-29T03:01:05Z` (`git_head: d6572bc`).
 
 | Metric | Baseline | Post-execution | Δ | Target | Verdict |
 |---|---|---|---|---|---|
-| `security.openssf_scorecard_present` | `false` | — | — | `true` | — |
+| `security.openssf_scorecard_present` | `false` | `true` | flipped | `true` | met |
+| gap `security-e8dffa5d30` in `gaps[]` | present | absent | removed | absent | met |
+| scorecard.yml first run on `main` (`gh run list`) | n/a | `success` (2026-12-29T00:21:27Z, push) | — | `success` | met |
+| `ci.success_rate_30d` (guard, floor 0.80) | `1.0` | `0.98` | −0.02 | ≥ 0.80 | held (guard) |
+| `ci.workflow_count` (guard, expected 1→2) | `1` | `3` | +2 | 2 | partial (guard) |
+| `ci.median_runtime_seconds` (guard, expected +30–60s) | `17s` | `20s` | +3s | no hard target | held (guard) |
 
-- **Did the hypothesis hold?** —
-- **Unexpected movement** in other metrics (intended or otherwise). —
-- **What we learned**, for the next proposal of this kind. —
+- **Did the hypothesis hold?** Yes. The primary metric flipped, the gap
+  was removed from `gaps[]`, and the content check (`gh run list
+  --workflow=scorecard.yml --branch=main --limit=1`) returned
+  `conclusion: "success"` on the first push-triggered run — no
+  `actionlint` failure, no action-pin failure, no OIDC failure. The
+  single most-feared risk (red first run from missing probe
+  permissions) did not materialise; the upstream canonical
+  `permissions:` shape works on this repo without adjustment.
+- **Unexpected movement** in other metrics (intended or otherwise).
+  - **`ci.workflow_count` went `1 → 3`, not `1 → 2`.** The extra
+    workflow is `.github/workflows/gitleaks.yml`, from the
+    concurrent gitleaks proposal that merged in the same window.
+    Independent of this proposal; expected by the fleet backlog,
+    not by this proposal's prediction. No action needed.
+  - **`ci.median_runtime_seconds` rose only `+3s` (17 → 20).** The
+    Measurement plan predicted +30–60s. The median is computed
+    across all workflow *runs* (not files), so the many fast
+    ci.yml runs continue to dominate; the Scorecard job's
+    ~90–180s cost barely moves the median. The prediction
+    over-estimated the impact by ~10×.
+  - **`ci.test_runs_on_pr` flipped `false → true`.** Unrelated —
+    this is the `ci_api.py` `?branch=main` filter fix
+    ([[0003-gh-actions-api-branch-filter-hides-pr-runs]]) landing
+    between PRE and POST, not a Scorecard side effect.
+  - **`security.gitleaks_config_present` flipped `false → true`**
+    and three other gaps (supply_chain, two security docs)
+    dropped out — all from the sibling proposals that merged in
+    the same ~6-week window between PRE and POST. None triggered
+    by Scorecard.
+  - **`security.openssf_scorecard_score` remains `not_measured`**
+    in the POST row. The workflow ran green and published to
+    `api.scorecard.dev`, but the auditor doesn't yet query that
+    API — unblocking this measurement is explicitly a follow-on,
+    not this proposal's scope.
+- **What we learned**, for the next proposal of this kind.
+  - **The `ci.median_runtime_seconds` guard-prediction formula
+    needs revision.** Adding a slow workflow raises median
+    runtime by roughly `slow_job_seconds × (slow_runs / all_runs)`,
+    not by the slow job's cost in isolation. On a repo with
+    frequent fast CI merges and a weekly Scorecard cron, the
+    weekly job is ~1/N of the sample — barely perceptible in the
+    median. Future proposals that add a slow but infrequent
+    workflow should use this ratio, not the raw job time, when
+    sizing the guard impact.
+  - **The canonical upstream `permissions:` block works
+    first-try on dolios.** The pre-registered triage path for a
+    red first run (inspect SARIF, follow up with scoped
+    permission bump) did not need to be exercised; v2.6.0 at
+    `fa7117db83c52d787ae5a89f350999701505d78e` plus
+    `security-events: write` + `id-token: write` on the job
+    cleanly satisfies the Scorecard probes this repo exposes.
+  - **Content check paid for itself cheaply.** The `gh run list
+    ... --json conclusion` one-shot check against a known
+    concluded run is the minimum additional verification that
+    distinguishes "the file exists" from "the gate works" —
+    about three seconds of dispatcher time per remeasure, and
+    the discipline that [[0006-presence-metrics-hide-broken-content]]
+    has been asking for. Keep pattern-matching this shape onto
+    future `*_present` proposals.
