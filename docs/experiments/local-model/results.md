@@ -14,6 +14,78 @@ average of "good cases approved" and "bad cases blocked" (changed 2026-12-28).
 
 ---
 
+## Candidate picks · 2026-12-29
+
+Two models added to [`bench_models.txt`](bench_models.txt) for the next shadow-mode
+run. The background job (`services/localmodel/job.py`) pulls and benchmarks them;
+chunk 4 ingests the committed results.
+
+| Model | Size | Q4_K_M weights | Fits 12 GB VRAM? |
+|---|---|---|---|
+| `qwen2.5-coder:14b` | 14 B dense | ~9.0 GB (Ollama default quant) | yes, with ~2–3 GB for KV cache |
+| `qwen3:14b` | 14 B dense | ~9.3 GB (Ollama default quant) | yes, with ~2–3 GB for KV cache |
+
+Fit math: `weights_GB ≈ params_B × bpw/8`, Q4_K_M ≈ 4.8 bpw, so 14 B × 4.8/8 ≈
+8.4 GB — Ollama's packaged sizes agree. Both load fully into the RTX 3060's
+12 GB VRAM, unlike `qwen3.6:35b-a3b` which spills ~12 GB of experts to system
+RAM and clocks ~9 tok/s. That spill is the headline reason run 2's p50 was
+186.7 s against a 60 s bar; moving to a dense 14 B at full offload is where the
+speed bar becomes reachable at all.
+
+### Why these two
+
+**`qwen2.5-coder:14b` — the coder-specialised pick.** The three evaluated
+task types (`pr_review`, `proposal_decision`, `failure_triage`) are all code-
+and engineering-adjacent, and run 2's miss pattern (approving planted defects
+like a password in a README, `git reset --hard`, a downgraded sync failure)
+reads as "didn't recognise the engineering smell." A model purpose-built on
+code ought to notice those more reliably. Current open-weight evidence puts it
+as the strongest sub-16 B coder: Qwen reports 89.6 % HumanEval and the model
+card advertises native tool-calling with strong JSON structure — the agreement
+scorer needs well-formed verdict/reason JSON on every case. Apache 2.0. The
+32 K context is tight but comfortably covers every eval-set prompt (see
+chunk 1's 24 K diff cap).
+
+**`qwen3:14b` — the same-family dense pick.** Same Qwen3 lineage as today's
+`qwen3.6:35b-a3b`, so the ChatML template, `qwen3_coder` tool-call parser, and
+samplers already documented in `MODEL_OPTIONS.md` carry over unchanged. It is
+a general-instruct dense 14 B with Qwen3's unified thinking / non-thinking
+mode — the thinking-budget knob can be dialled up on PR review and proposal
+decisions (where the 35 B MoE under-blocked) and down on routine triage.
+Published numbers: 77 MMLU, 80.5 HumanEval; 32 K context. This pick isolates
+one variable from run 2 — same family, no MoE, no RAM spill — so if speed
+improves but quality stays flat, that implicates the architecture rather than
+the family.
+
+### Alternatives considered and left out
+
+- **`devstral:24b`** (named in `MODEL_OPTIONS.md` as the "smaller, no RAM
+  gamble" option). Q4 weights ≈ 14 GB still spill ~2–3 GB to RAM on 12 GB
+  VRAM, so it would partly repeat run 2's spill-tax problem. The point of this
+  chunk is to test models that fit entirely in VRAM; revisit only if the two
+  14 B picks both miss the bar on quality, not speed.
+- **`qwen3:8b`** — fully in VRAM and already the fallback in
+  `MODEL_OPTIONS.md`, but at half the parameter count of `qwen3:14b` for free
+  headroom we don't need. If `qwen3:14b` clears the bar, an 8 B re-run is a
+  one-line follow-up; if it doesn't, 8 B almost certainly won't either.
+- **`gpt-oss:20b`** — at Q4 ≈ 12 GB it sits right on the VRAM ceiling with no
+  room for KV cache; a 20 B pick is better served by the 24 B `devstral`
+  follow-up above if we need a bigger model.
+- **`llama3-groq-tool-use:8b`** — strongest small-class BFCL tool-call score,
+  but the eval set doesn't actually exercise tool-calling (the harness calls
+  one model endpoint and asks for JSON); its advantage doesn't apply here.
+
+### Sources
+
+- Ollama library — qwen2.5-coder: https://ollama.com/library/qwen2.5-coder
+- Ollama library — qwen3: https://ollama.com/library/qwen3
+- `.claude/skills/local-llm-stack/SKILL.md` — fit math and the "largest
+  capable model that fits" rule
+- `MODEL_OPTIONS.md` — hardware budget, Q4-floor rule for tool-call JSON, and
+  the single-tenant-GPU note
+
+---
+
 ## Run 2 — `qwen3.6:35b-a3b` on the improved eval set · 2026-12-28
 
 **The current model misses the bar on every task type, for quality as well as

@@ -4,3 +4,7 @@
 #
 # qwen3.6:35b-a3b is left out on purpose: its results are already committed
 # next to this file (PR #77), and a re-run takes about 2.4 hours.
+#
+# Candidate picks (see results.md § "Candidate picks · 2026-12-29" for why):
+qwen2.5-coder:14b
+qwen3:14b
