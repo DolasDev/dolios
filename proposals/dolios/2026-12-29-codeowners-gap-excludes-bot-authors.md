@@ -111,7 +111,7 @@ Non-metric context, for the Decision note:
 
 Single chunk. One execution PR, one source file + its test.
 
-- [ ] **Add `human_distinct_authors` to `commits` and gate the CODEOWNERS
+- [x] **Add `human_distinct_authors` to `commits` and gate the CODEOWNERS
   gap on it** — two small edits in `services/auditor/audit.py`, plus
   tests in `services/auditor/test_audit.py`:
 
