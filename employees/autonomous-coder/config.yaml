@@ -47,6 +47,23 @@ terminal:
   backend: "local"
   timeout: 180
 
+# Shadow-mode rollout for the local model's failure_triage role
+# (see docs/adr/0001-local-model-role.md). Read by
+# services/localmodel/shadow_triage.py, NOT by hermes-agent — this is a
+# dolios-specific block we add here so the loop's config stays in one place.
+#
+# mode: shadow  — call `model` on each failing tick row and append a record
+#                 to .dolios/shadow-triage.jsonl; no user-visible change.
+# mode: off     — don't call the local model for triage at all.
+# mode: on      — reserved for promotion; shadow_triage.py refuses `on` until
+#                 ADR 0002 is written against shadow data at n ≥ 30.
+local_model_shadow:
+  role: failure_triage
+  mode: shadow
+  model: qwen3:14b
+  base_url: http://dolo-llm:11434
+  timeout_s: 90
+
 # hermes kills `--no-agent --script` cron jobs after 120s by default
 # (cron/scheduler.py _DEFAULT_SCRIPT_TIMEOUT). An execute tick runs Claude Code
 # for ~5-10 min, so the default killed tick.py mid-chunk and orphaned the
