@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-29-codeowners-gap-excludes-bot-authors
-status: proposed
+status: approved
 repo:   dolios
 audit:  .dolios/metrics/dolios/history.jsonl#L18@2026-12-29T09:30:52Z
 gap_ids:
@@ -19,11 +19,13 @@ pitch: >-
   authors, so bot PRs stop making the loop re-propose CODEOWNERS. Auditor
   code + tests only; doesn't touch .github/.
 opened:    2026-12-29
-approved:  null
+approved:  2026-12-29
 done:      null
 ---
 
 # Gate the "No CODEOWNERS" gap on `commits.human_distinct_authors > 1`
+
+> **Decision (autonomous decider, 2026-12-29): approved.** Pre-registered follow-up to the 2026-12-23 CODEOWNERS fix, triggered by the exact bot-inflation scenario that proposal named. Small, falsifiable, reversible: one regex + one additive metric + one condition change + five unit tests in services/auditor/ only, with concrete success thresholds and a guard choice that deliberately avoids the propose-PR ops-cutoff trap. Eliminates the recurring Lean waste of repeatedly proposing a CODEOWNERS file the human already rejected as decorative, while the `human_distinct_authors > 1` condition self-corrects if a second human actually joins. Main residual risk — a bot whose email doesn't match `[bot]@` — is pre-registered in the falsifiability clause with a cheap follow-up path. Principles: Flow & Lean: smallest sufficient change / eliminate waste; Mission: evidence over opinion (pre-registered falsification firing); Modern Software Engineering: fix the auditor's firing condition, not add a decor; Operating Discipline: reversible by default.
 
 ## Hypothesis
 
