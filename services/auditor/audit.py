@@ -37,6 +37,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import ci_api
+import coverage_api
 
 SCHEMA_VERSION = 1
 
@@ -49,8 +50,6 @@ NOT_MEASURED = [
     {"path": "ci.test_runs_on_pr", "tool": "GitHub Actions API", "needs": "GH_TOKEN env"},
     {"path": "ci.median_runtime_seconds", "tool": "GitHub Actions API", "needs": "GH_TOKEN env"},
     {"path": "ci.success_rate_30d", "tool": "GitHub Actions API", "needs": "GH_TOKEN env"},
-    {"path": "testing.coverage_percent", "tool": "coverage.py",
-     "needs": "test runner integration"},
     {"path": "testing.flake_rate", "tool": "CI re-run analysis", "needs": "CI history"},
     {"path": "docs.doc_coverage_percent", "tool": "interrogate", "needs": "new dep"},
     {"path": "security.real_secret_findings", "tool": "gitleaks", "needs": "new dep"},
@@ -229,11 +228,18 @@ def audit_ci(
     return out
 
 
-def audit_testing(repo: Path) -> dict:
-    """Test infrastructure presence + coarse coverage proxy (file ratio).
+def audit_testing(
+    repo: Path,
+    *,
+    gh_repo: str | None = None,
+    gh_token: str | None = None,
+) -> dict:
+    """Test infrastructure presence + coverage % read from CI artifacts.
 
-    Real coverage % needs running the tests with a coverage tool; that's a
-    deliberate gap to surface (the audit's first proposal usually adopts one).
+    The filesystem half (test/source file counts, pytest config) is always
+    measured. The coverage half calls `coverage_api.gh_coverage` when a token
+    is supplied; without a token (weekly offline audit), the null-with-`_note`
+    shape is returned unchanged.
     """
     test_files, source_files = [], []
     test_re = re.compile(r"(^|/)(test_[^/]+\.py|.*_test\.py|.*\.test\.[jt]sx?)$")
@@ -245,20 +251,21 @@ def audit_testing(repo: Path) -> dict:
         (test_files if test_re.search(s) else source_files).append(s)
     pytest_cfg_files = ("pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini")
     has_pytest_config = any((repo / p).exists() for p in pytest_cfg_files)
-    return {
+    out = {
         "test_files": len(test_files),
         "source_files": len(source_files),
         "test_to_source_ratio": (
             round(len(test_files) / len(source_files), 3) if source_files else None
         ),
         "pytest_config_present": has_pytest_config,
-        "coverage_measured": False,
-        "coverage_percent": None,
-        "_note": (
-            "coverage % + flake rate not measured in V0 (need test-run integration); "
-            "planned as a proposal output"
-        ),
     }
+    resolved = _resolve_gh_repo(repo, gh_repo) if gh_token else None
+    if gh_token and resolved:
+        cov = coverage_api.gh_coverage(resolved[0], resolved[1], token=gh_token)
+    else:
+        cov = coverage_api.gh_coverage("", "", token=None)
+    out.update(cov)
+    return out
 
 
 def audit_docs(repo: Path) -> dict:
@@ -627,15 +634,21 @@ def derive_gaps(metrics: dict) -> list[dict]:
             ),
         })
 
-    if not tests["coverage_measured"]:
+    # Self-healing: once `make coverage` uploads a `coverage-json` artifact on
+    # a successful main-branch CI run and the auditor can read it,
+    # coverage_measured flips to True and this gap stops firing. The (area,
+    # summary) pair is preserved verbatim so the gap_id stays
+    # `testing-b2bebce2d9` across the measurement upgrade.
+    if not tests.get("coverage_measured"):
         gaps.append({
             "area": "testing",
             "severity": "medium",
             "frameworks": ["DORA: Test automation"],
             "summary": "No test-coverage measurement",
             "detail": (
-                "V0 audit only counts test files; no coverage % is produced, "
-                "so we can't see drift."
+                "CI didn't produce a coverage artifact on the most recent "
+                "main-branch run — the auditor had nothing to read, so drift "
+                "can't be seen."
             ),
             "proposed_action": (
                 "Add coverage.py to the pytest runs in CI; publish a per-PR "
@@ -724,7 +737,7 @@ def run(
     metrics = {
         "commits": audit_commits(repo),
         "ci": audit_ci(repo, gh_repo=gh_repo, gh_token=gh_token),
-        "testing": audit_testing(repo),
+        "testing": audit_testing(repo, gh_repo=gh_repo, gh_token=gh_token),
         "docs": audit_docs(repo),
         "security": audit_security(repo),
         "dependencies": audit_dependencies(repo),
