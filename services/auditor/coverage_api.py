@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import json
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -54,9 +55,58 @@ def _get_json(url: str, token: str) -> dict:
         return json.loads(resp.read().decode("utf-8"))
 
 
+class _NoFollowRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Short-circuits urllib's auto-follow so `_get_bytes` can re-issue the
+    redirected request itself — without the `Authorization` header.
+
+    Returning `None` from `redirect_request` makes urllib surface the 3xx as
+    an `HTTPError` (via `HTTPDefaultErrorHandler`) instead of silently
+    forwarding the Bearer token to the Azure Blob host, which 401s on it.
+    `urlopen` picks up this behaviour via the installed opener below.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+# Install at import time so both `_get_json` and `_get_bytes` share the same
+# `urlopen` path (and the test suite's single-patch-point on
+# `urllib.request.urlopen` intercepts both). JSON endpoints never 302, so the
+# only observable change is that `_get_bytes` sees a 3xx as an HTTPError.
+urllib.request.install_opener(urllib.request.build_opener(_NoFollowRedirectHandler))
+
+
+def _bytes_request(url: str) -> urllib.request.Request:
+    return urllib.request.Request(url, headers={"User-Agent": "dolios-auditor"})
+
+
 def _get_bytes(url: str, token: str) -> bytes:
-    with urllib.request.urlopen(_request(url, token), timeout=30) as resp:  # noqa: S310
-        return resp.read()
+    """Fetch artifact bytes, stripping `Authorization` on cross-host redirect.
+
+    GitHub's `archive_download_url` returns a 302 to a signed Azure Blob URL;
+    the SAS token in that URL is the only credential Azure wants, and
+    forwarding our Bearer header along causes a 401. The installed no-follow
+    opener surfaces the 302 as an HTTPError; we read `Location` from it and
+    re-issue the request without the Bearer header when the host changes.
+    """
+    try:
+        with urllib.request.urlopen(_request(url, token), timeout=30) as resp:  # noqa: S310
+            return resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code not in (301, 302, 303, 307, 308):
+            raise
+        location = exc.headers.get("Location")
+        if not location:
+            raise
+        orig_host = urllib.parse.urlparse(url).hostname
+        new_host = urllib.parse.urlparse(location).hostname
+        follow_req = (
+            _request(location, token)
+            if orig_host == new_host
+            else _bytes_request(location)
+        )
+        with urllib.request.urlopen(follow_req, timeout=30) as resp:  # noqa: S310
+            return resp.read()
 
 
 def gh_coverage(owner: str, repo: str, *, token: str | None) -> dict:

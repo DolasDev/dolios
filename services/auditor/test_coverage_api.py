@@ -11,9 +11,11 @@ bug on their own.
 Runs under pytest, or standalone: `python3 test_coverage_api.py`.
 """
 
+import email.message
 import io
 import json
 import sys
+import urllib.error
 import zipfile
 from unittest import mock
 
@@ -118,6 +120,65 @@ def test_no_artifact_returns_not_measured():
     assert "no coverage-json" in out["_note"]
     # The run id surfaces in the note so an operator can click through.
     assert "4242" in out["_note"]
+
+
+def test_bytes_fetch_drops_auth_on_cross_host_redirect():
+    """GitHub's archive_download_url 302s to a signed Azure Blob URL; the
+    Bearer token must NOT ride along across hosts or Azure rejects with 401.
+
+    Simulates the live shape: the installed no-follow opener surfaces the
+    302 as an HTTPError, and `_get_bytes` re-issues the request to the
+    `Location` host without the Authorization header.
+    """
+    coverage_json = json.dumps({"totals": {"percent_covered": 55.5}}).encode()
+    zip_bytes = _make_zip("coverage.json", coverage_json)
+
+    archive_url = (
+        "https://api.github.com/repos/acme/r/actions/artifacts/999/zip"
+    )
+    blob_url = "https://example.invalid/blob/999?sas=STAGING"
+
+    def _dispatch(req, timeout=None):
+        url = req.full_url
+        auth = req.get_header("Authorization")
+
+        if "/actions/workflows/ci.yml/runs" in url:
+            return _FakeResp(
+                json.dumps({"workflow_runs": [{"id": 999}]}).encode()
+            )
+        if "/actions/runs/999/artifacts" in url:
+            return _FakeResp(json.dumps({"artifacts": [{
+                "name": "coverage-json",
+                "archive_download_url": archive_url,
+            }]}).encode())
+        if url == archive_url:
+            # First call: Bearer token is required so GitHub resolves the
+            # 302. The no-follow opener in production turns that 302 into
+            # an HTTPError carrying the Location header.
+            assert auth is not None, (
+                "first request to archive_download_url must carry the "
+                "Bearer token or GitHub won't issue the redirect"
+            )
+            hdrs = email.message.Message()
+            hdrs["Location"] = blob_url
+            raise urllib.error.HTTPError(
+                url=url, code=302, msg="Found", hdrs=hdrs, fp=None,
+            )
+        if url == blob_url:
+            # Second call: Azure's SAS token in the URL is the sole
+            # credential. Any Authorization header here is the bug.
+            assert auth is None, (
+                f"Authorization header leaked across cross-host redirect "
+                f"to {url!r}: {auth!r}"
+            )
+            return _FakeResp(zip_bytes)
+        raise AssertionError(f"unexpected urlopen URL: {url}")
+
+    with mock.patch("urllib.request.urlopen", _dispatch):
+        out = coverage_api.gh_coverage("acme", "r", token="t")
+    assert out["coverage_measured"] is True
+    assert out["coverage_percent"] == 55.5
+    assert out["coverage_source_run_id"] == 999
 
 
 def test_zip_corrupt_returns_not_measured():

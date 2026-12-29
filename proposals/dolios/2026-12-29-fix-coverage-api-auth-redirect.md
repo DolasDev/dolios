@@ -94,7 +94,7 @@ artifact is present and unexpired on the latest successful push-to-main
 
 ## Intervention
 
-- [ ] **Chunk 1 — Strip the `Authorization` header on cross-host redirect
+- [x] **Chunk 1 — Strip the `Authorization` header on cross-host redirect
   in `coverage_api._get_bytes()` and add a focused unit test.** Replace
   the current single-call `urllib.request.urlopen(_request(url, token))`
   with a two-step fetch that respects the 302 but drops the credential
