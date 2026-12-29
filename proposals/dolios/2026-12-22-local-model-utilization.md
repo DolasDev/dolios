@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-22-local-model-utilization
-status: approved
+status: done
 priority: high                # picker works high-priority proposals first
 repo:   dolios
 audit:  n/a — human-directed strategic priority (see PRINCIPLES.md)
@@ -21,7 +21,7 @@ pitch: >-
   the model, or retire it.
 opened:    2026-12-22
 approved:  2026-12-22
-done:      null
+done:      2026-12-29
 ---
 
 # Find the best use of the local model on the RTX 3060 (if any)
@@ -101,4 +101,87 @@ done:      null
 
 ## Outcome
 
-> TBD — appended after the re-measure step.
+| Metric | PRE | POST | Δ | Verdict |
+|---|---|---|---|---|
+| `local_model.decision_agreement_pct` | not measured | **100 % (8/8)** on `failure_triage` with `qwen3:14b`. All other cells missed the 90 % bar — best off-task cells were `pr_review` 70.0 % balanced (`qwen3.6:35b-a3b`, run 2) and `proposal_decision` 66.7 % balanced (same). Both 14 B dense candidates sat at 50–63 % balanced on review/decision because they approve almost everything (see [results.md Run 3](../../docs/experiments/local-model/results.md)). | one task type crossed 90 %, two did not | **partial** — hypothesis met on `failure_triage` only; falsified on `pr_review` and `proposal_decision` |
+| `local_model.p50_latency_s` | not measured | `qwen3:14b` on `failure_triage`: **59.0 s** (meets the 60 s bar). Same model overall p50 93.3 s. `qwen2.5-coder:14b` on `failure_triage`: 2.3 s. `qwen3.6:35b-a3b` overall p50 186.7 s (run 2). | ≤ 60 s is reachable on the triage cell only | **partial** — bar met on the one cell that also met agreement |
+| `local_model.claude_calls_offloaded_per_day` | 0 | **0** — ADR 0001 picks shadow mode (log alongside the deterministic path, do not change behavior). Promotion to `on` is gated on shadow data at n ≥ 30 and a separate ADR. | 0 → 0 | **unchanged by design** — shadow mode never offloads; the next proposal can |
+| `local_model.availability_pct` (guard) | not measured | **100 %** (53/53) for both 14 B candidates; **96.2 %** (51/53) for `qwen3.6:35b-a3b` in run 2. All three models comfortably clear the 95 % bar. | ≥ 95 % satisfied for every candidate tested | **met** — guard not violated |
+
+### Did the hypothesis hold?
+
+**Partially.** The hypothesis required at least one recurring task type to
+reach ≥ 90 % agreement, ≤ 60 s p50 latency, and ≥ 95 % availability on
+hardware that fits the RTX 3060. **`qwen3:14b` on `failure_triage`
+crossed all three bars simultaneously** (100 % / 59.0 s / 100 %), so
+option (c) "retire" is off the table. But the pass sits at **n = 8**, below
+the proposal's own "treat as directional until n ≥ 30 per task type"
+caveat. `pr_review` and `proposal_decision` were falsified: no candidate
+cleared the quality bar and the gap to 90 % is ≥ 20 points on balanced
+agreement — a dense 14 B isn't closing that with prompt tuning. ADR 0001
+reflects both halves honestly: adopt `qwen3:14b` for triage in **shadow
+mode**, flag defaults to `shadow`, promotion blocked until shadow data at
+n ≥ 30 is scored in a follow-up ADR.
+
+### Unexpected movement
+
+- **14 B candidates have a strong approve-everything bias on review tasks.**
+  Both `qwen2.5-coder:14b` (1/15 bad PRs blocked) and `qwen3:14b` (4/15)
+  landed close to the trivial baseline on PR review, and both approved
+  every bad proposal. The coder-tuned model was *worse* at catching
+  engineering smells (password-in-README, `git reset --hard`, ignored
+  checksum) than the general-instruct — it treated the planted defects as
+  text, not as code review.
+- **Latency is bounded by RTX 3060 memory bandwidth, not parameter count.**
+  tokens/s p50 for the 35 B MoE (~9), `qwen3:14b` (7.4), and
+  `qwen2.5-coder:14b` (5.0) are in the same order of magnitude; the
+  14 B win is that they emit fewer tokens per answer, not that they run
+  materially faster per token. This changes how the next "faster model"
+  pick should be sized — total answer length matters as much as weights.
+- **The `claude_calls_offloaded_per_day` metric is a trailing indicator
+  that the final chunk by design leaves at zero.** ADR 0001's rollout step
+  3 (promote-or-retire after n ≥ 30 shadow records) is where this metric
+  can actually move. Any future reader of this proposal who sees "0 → 0"
+  and concludes "no value delivered" should instead read "value is
+  pending a follow-up ADR with evidence."
+
+### What we learned
+
+- **A measurement-first proposal with an explicit bar is willing to return
+  a null result on 2 of 3 task types, and the proposal format survives that
+  honestly** — this is exactly the mission statement's "null and negative
+  results are outcomes." `pr_review` and `proposal_decision` are now
+  evidence-settled on this hardware and these candidates; later proposals
+  that revisit them need new evidence (bigger model that fits, prompt
+  strategy, different family) rather than relitigation.
+- **`balanced_pct` (adopted mid-experiment on 2026-12-28) is what stopped
+  the approve-everything baseline from passing trivially.** Run 1's old
+  scorer awarded 97.7 % overall to a model whose answers were
+  indistinguishable from the trivial baseline on the same set. The
+  rescoring exposed the real quality signal. Any future agreement-style
+  metric in this fleet should be defined in `balanced_pct`-equivalent
+  terms from the start, not plain agreement.
+- **The RTX 3060 can host a dense 14 B fully in VRAM**, which eliminates
+  the RAM-spill latency tax that dominated the 35 B MoE's p50. The right
+  mental model for "what fits on this box" is "largest dense model whose
+  Q4 weights + KV cache stay inside 12 GB," not "largest total parameter
+  count." `MODEL_OPTIONS.md` already captured this rule; the experiment
+  confirmed it empirically.
+- **Shadow mode is the right exit from a partial-pass experiment.** The
+  one positive cell (`failure_triage` / `qwen3:14b`) could neither be
+  trusted at n = 8 nor discarded. Shadow mode continues the measurement
+  under production distribution without risking any user-visible change
+  — a reversible instrument, not a decision.
+
+### What this does NOT answer
+
+- Whether a larger model that fits in VRAM (a hypothetical 20–24 B at a
+  tighter quant, or a Q5/Q6 of a smaller base) would close the review
+  quality gap. The two 14 Bs tested are a sample of two, not a scan of
+  the capable-on-12-GB frontier.
+- Whether the triage cell's n = 8 pass holds under production
+  distribution. ADR 0001 explicitly defers that question to a follow-up
+  proposal that reads the shadow log at n ≥ 30.
+- Whether prompt / thinking-budget tuning on `qwen3:14b` shrinks the
+  review quality gap. Run 3 used Ollama defaults; thinking-mode was not
+  exercised. A cheap follow-up experiment, deferred.
