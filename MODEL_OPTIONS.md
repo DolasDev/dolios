@@ -31,6 +31,23 @@ recovery, and **determinism** — *not* raw coding skill. It runs 24/7, so it mu
 stay responsive. (Employees that *do* need frontier reasoning route to OpenRouter
 instead — see below.)
 
+## Roles the local model plays
+
+Decided in [ADR 0001 — Role for the RTX 3060 local model](docs/adr/0001-local-model-role.md),
+on evidence from [`docs/experiments/local-model/results.md`](docs/experiments/local-model/results.md).
+
+| Role | Model | Status | Flag |
+|---|---|---|---|
+| hermes chat agent backend | `qwen3.6:35b-a3b` | production | — |
+| autonomous-coder: `failure_triage` labels | `qwen3:14b` | **shadow** (log alongside the deterministic path, no behavior change) | `local_model_shadow.mode` in `employees/autonomous-coder/config.yaml` (`shadow` ⟵ default, `off`, `on`) |
+| autonomous-coder: `pr_review` | — | not adopted (no model clears the quality bar; see ADR 0001) | — |
+| autonomous-coder: `proposal_decision` | — | not adopted (no model clears the quality bar; see ADR 0001) | — |
+
+The shadow path writes one record per failing tick to
+`.dolios/shadow-triage.jsonl` (host-local, gitignored). Promotion to `on`
+needs a follow-up ADR that cites shadow data at n ≥ 30 failing ticks, per the
+proposal's "treat as directional until n ≥ 30" rule.
+
 ## Local vs OpenRouter
 
 Provider is a per-employee choice in the profile `config.yaml`. Rough guidance:

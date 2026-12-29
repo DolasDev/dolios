@@ -59,3 +59,5 @@ Thumbs.db
 .dolios/watchdog-state.json
 .dolios/tend-state.json
 .dolios/approvals-state.json
+# shadow-mode failure_triage log (services/localmodel/shadow_triage.py, ADR 0001)
+.dolios/shadow-triage.jsonl
