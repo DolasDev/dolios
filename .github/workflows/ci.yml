@@ -25,11 +25,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      # coverage>=7.6 is quoted because bash would otherwise read `>` as a
-      # redirect. Only the 3.13 cell uses it (see the coverage step below);
-      # the 3.12 cell keeps the pre-coverage invocation path so the matrix
-      # still exercises `make X-test` directly.
-      - run: pip install pytest ruff pyyaml 'coverage>=7.6'
+      # Pinned by hash; see requirements-ci.in to change a version. Only the
+      # 3.13 cell uses coverage (see the coverage step below); the 3.12 cell
+      # keeps the pre-coverage invocation path so the matrix still exercises
+      # `make X-test` directly.
+      - run: pip install --require-hashes -r requirements-ci.txt
       - if: matrix.python-version != '3.13'
         run: make audit-test
       - if: matrix.python-version != '3.13'

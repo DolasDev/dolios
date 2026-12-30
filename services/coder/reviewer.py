@@ -43,6 +43,7 @@ Runner = Callable[[list[str], Path], "tuple[int, str, str]"]
 #   - reviewer.py                this list + the independent PR review
 #   - watchdog.py, report.py     the human's only view of what the loop does
 #   - .github/                   the CI that every auto-merge waits on
+#   - requirements-ci.*          the hashed tools that CI runs
 #   - runtime/credential plumbing: cron entry scripts, container image,
 #     init hooks, compose (mounts, env, privileges)
 #
@@ -61,6 +62,8 @@ PROTECTED_PATH_PREFIXES = (
     "infra/hermes/hooks/",
     "infra/hermes/cont-init.d/",
     "infra/hermes/Dockerfile",
+    "infra/hermes/claude-code/",
+    "requirements-ci.",
     "docker-compose.yml",
 )
 
