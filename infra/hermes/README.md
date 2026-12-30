@@ -71,4 +71,12 @@ docker compose run --rm hermes-autonomous-coder --tui --profile autonomous-coder
   `npm install --package-lock-only --ignore-scripts --save-exact @anthropic-ai/claude-code@<version>`
   and commit both files. The lockfile pins every package by hash.
 
-Then `make up` (compose rebuilds on the changed `Dockerfile`).
+Then rebuild and restart, outside the loop's hours (03:00-11:30 UTC):
+
+```bash
+docker compose up -d --build hermes-autonomous-coder
+docker exec hermes-autonomous-coder claude --version
+```
+
+`make up` alone isn't enough: compose reuses the existing image unless you
+pass `--build`.
