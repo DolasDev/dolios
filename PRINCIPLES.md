@@ -25,10 +25,13 @@ from experiments**.
 
 ## Current strategic priorities
 
-1. **Find the best use for the local model** (RTX 3060, 12 GB, on
-   `dolo-llm`), *if there is one*. "Retire it" is a valid outcome if the data
-   supports it. Tracked in
-   `proposals/dolios/2026-12-22-local-model-utilization.md`.
+1. **Shorten the time from an approved idea to a merged, measured result, with
+   less manual unblocking.** Safety still comes first: don't get faster by
+   weakening reviews, tests or protected paths. First step:
+   `proposals/dolios/2026-12-30-diagnose-stuck-prs.md`.
+
+Finished: the best use for the local model (2026-12-29). See
+`docs/adr/0001-local-model-role.md`.
 
 ---
 
