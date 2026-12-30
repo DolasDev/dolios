@@ -3,6 +3,6 @@
   "private": true,
   "description": "Pins Claude Code by hash for infra/hermes/Dockerfile.",
   "dependencies": {
-    "@anthropic-ai/claude-code": "2.1.150"
+    "@anthropic-ai/claude-code": "2.1.358"
   }
 }
