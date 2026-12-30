@@ -191,13 +191,16 @@ def test_protected_files_matches_guardrail_paths_only():
              "infra/hermes/scripts/dolios-tick.sh", ".github/workflows/ci.yml",
              "services/coder/tick.py", "services/coder/report.py",
              "services/coder/tender.py",
+             # These choose the code that runs in CI and in the container.
+             "requirements-ci.in", "requirements-ci.txt",
+             "infra/hermes/claude-code/package-lock.json",
              # Unprotected since 2026-12-22: the loop may steer itself.
              "services/coder/backlog.py", "services/coder/decider.py",
              "services/coder/prompts.py", "PRINCIPLES.md", "Makefile",
              "proposals/README.md", "employees/autonomous-coder/SOUL.md",
              "infra/hermes/memories/0003-x.md", "proposals/dolios/p.md",
              "services/auditor/ci_api.py", "README.md"]
-    assert r.protected_files(files) == files[:7]
+    assert r.protected_files(files) == files[:10]
 
 
 def _run_standalone():

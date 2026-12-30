@@ -1,0 +1,6 @@
+# Tools CI installs. After a change, regenerate the hashed lock:
+#   uv pip compile requirements-ci.in --generate-hashes --universal --python-version 3.12 -o requirements-ci.txt
+coverage>=7.6
+pytest
+pyyaml
+ruff

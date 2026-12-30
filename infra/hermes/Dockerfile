@@ -12,17 +12,16 @@
 # The base already provides node/npm, git, ripgrep, openssh-client and docker-cli.
 #
 # Pinned by digest for reproducibility (tag `main`/`latest` as of 2026-05-27).
-# To bump: pull the new digest from docker.io/nousresearch/hermes-agent and the
-# CLAUDE_CODE_VERSION to match the host (`claude --version`).
+# To bump: pull the new digest from docker.io/nousresearch/hermes-agent. For
+# Claude Code see README.md; its version and hashes live in claude-code/.
 FROM docker.io/nousresearch/hermes-agent@sha256:fac5c1306df378959e15e70c171f94cf2643908a284012883d3d170f59f5682e
-
-# Keep in step with the host install (HOST_BRINGUP prereqs).
-ARG CLAUDE_CODE_VERSION=2.1.150
 
 # Base image's final stage runs as root so s6's stage2 hook can remap UID/GID
 # and chown the data volume; each supervised service then drops to the hermes
 # user. We install as root and inherit that.
 USER root
+
+COPY claude-code/package.json claude-code/package-lock.json /opt/claude-code/
 
 RUN set -eux; \
     # --- GitHub CLI (official apt repo, keyring-verified) ---
@@ -41,8 +40,10 @@ RUN set -eux; \
       gh libolm3 \
       build-essential cmake; \
     rm -rf /var/lib/apt/lists/*; \
-    # --- Claude Code (npm global; base ships node/npm) ---
-    npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"; \
+    # --- Claude Code (base ships node/npm). `npm ci` checks every package
+    # against the hashes in package-lock.json; `npm install -g` can't. ---
+    npm ci --prefix /opt/claude-code --no-audit --no-fund; \
+    ln -s /opt/claude-code/node_modules/.bin/claude /usr/local/bin/claude; \
     npm cache clean --force; \
     # --- hermes-agent matrix extra (mautrix SDK + e2ee). The base image runs
     # hermes from a uv-managed venv at /opt/hermes/.venv (editable install, no

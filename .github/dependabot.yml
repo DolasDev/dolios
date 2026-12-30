@@ -19,8 +19,7 @@ updates:
           - "minor"
           - "patch"
 
-  # pip monitors pyproject.toml; vacuous until this repo declares dependencies
-  # (no [project.dependencies], no requirements*.txt today).
+  # Keeps the hashed CI tools in requirements-ci.txt up to date.
   - package-ecosystem: "pip"
     directory: "/"
     schedule:

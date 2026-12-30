@@ -67,6 +67,8 @@ docker compose run --rm hermes-autonomous-coder --tui --profile autonomous-coder
 
 - **Base image:** pull the new digest from `docker.io/nousresearch/hermes-agent`
   (tag `main`) and replace it in the `FROM` line.
-- **Claude Code:** bump `CLAUDE_CODE_VERSION` to match the host (`claude --version`).
+- **Claude Code:** in `claude-code/`, run
+  `npm install --package-lock-only --ignore-scripts --save-exact @anthropic-ai/claude-code@<version>`
+  and commit both files. The lockfile pins every package by hash.
 
 Then `make up` (compose rebuilds on the changed `Dockerfile`).
