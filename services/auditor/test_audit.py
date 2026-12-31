@@ -20,6 +20,7 @@ from unittest import mock
 
 import audit as a
 import ci_api
+import pr_api
 
 
 # --------------------------------------------------------------------------- #
@@ -284,7 +285,8 @@ def test_audit_ci_merges_api_fields_and_graduates_not_measured():
             ["git", "remote", "add", "origin", "git@github.com:acme/r.git"],
             cwd=repo, check=True,
         )
-        with mock.patch.object(ci_api, "_fetch_runs", return_value=_fake_runs_payload()):
+        with (mock.patch.object(ci_api, "_fetch_runs", return_value=_fake_runs_payload()),
+              mock.patch.object(pr_api, "_fetch_page", return_value=[])):
             snap = a.run(repo, "t", gh_token="fake")
         ci = snap["metrics"]["ci"]
         # Filesystem half still measured.

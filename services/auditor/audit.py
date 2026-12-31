@@ -38,6 +38,7 @@ from pathlib import Path
 
 import ci_api
 import coverage_api
+import pr_api
 
 SCHEMA_VERSION = 1
 
@@ -235,6 +236,25 @@ def audit_ci(
         api_metrics = ci_api.gh_ci_metrics("", "", token=None)
     out.update(api_metrics)
     return out
+
+
+def audit_prs(
+    repo: Path,
+    *,
+    gh_repo: str | None = None,
+    gh_token: str | None = None,
+) -> dict:
+    """How long loop and Dependabot PRs wait — DORA's 'streamlining change
+    approval' capability. Reported only; no gap is derived from it yet.
+    """
+    if not gh_token:
+        return pr_api.not_measured()
+    resolved = _resolve_gh_repo(repo, gh_repo)
+    if not resolved:
+        return pr_api.not_measured(
+            "PR waiting time needs a GitHub repo; `origin` isn't one, so pass --gh-repo"
+        )
+    return pr_api.gh_pr_metrics(resolved[0], resolved[1], token=gh_token)
 
 
 def audit_testing(
@@ -746,6 +766,7 @@ def run(
     metrics = {
         "commits": audit_commits(repo),
         "ci": audit_ci(repo, gh_repo=gh_repo, gh_token=gh_token),
+        "prs": audit_prs(repo, gh_repo=gh_repo, gh_token=gh_token),
         "testing": audit_testing(repo, gh_repo=gh_repo, gh_token=gh_token),
         "docs": audit_docs(repo),
         "security": audit_security(repo),

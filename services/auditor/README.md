@@ -45,6 +45,14 @@ This is **the point**: V0's first audit will identify "no CI", "no coverage",
 to adopt the proper tool. The auditor improves *itself* through the proposal
 pipeline it feeds.
 
+## PR waiting time
+
+With `GH_TOKEN` set, the `prs` block counts loop (`auto/coder/*`) and Dependabot
+PRs closed in the last 30 days, and which of them were "stuck": open for more
+than 24 h. PRs that are still open aren't counted. Without a token, or on an API
+error, the fields are null and `_note` gives the reason, including the HTTP
+status. No gap is raised from these numbers yet. See `pr_api.py`.
+
 ## Output shape (truncated)
 
 ```json
@@ -57,6 +65,7 @@ pipeline it feeds.
   "metrics": {
     "commits":      { "count": 25, "median_lines_changed": 47, ... },
     "ci":           { "github_actions_present": false, ... },
+    "prs":          { "closed_30d": 35, "stuck_30d": 8, "stuck_hours_30d": 1355.0, "stuck_prs_30d": [48, ...] },
     "testing":      { "test_files": 3, "source_files": 5, "coverage_measured": false, ... },
     "docs":         { "license_present": false, "security_md_present": false, ... },
     "security":     { "gitleaks_config_present": false, "regex_secret_finding_count": 0, ... },
@@ -85,7 +94,7 @@ quote — proposals justify themselves by pointing at the research.
 ## Tests
 
 ```sh
-cd services/auditor && python3 test_audit.py
+make audit-test
 ```
 
 Fixture-based, no network, no external tools. 7/7 cover the section outputs,
