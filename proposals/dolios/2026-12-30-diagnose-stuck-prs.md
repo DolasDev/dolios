@@ -1,6 +1,6 @@
 ---
 id:     dolios/2026-12-30-diagnose-stuck-prs
-status: proposed
+status: approved
 repo:   dolios
 audit:  n/a — human-directed, from a review session on 2026-12-30
 gap_ids: []
@@ -19,11 +19,13 @@ pitch: >-
   main risk is reviewing text written by outsiders, so those reviews never
   merge anything.
 opened:    2026-12-30
-approved:  null
+approved:  2026-12-31
 done:      null
 ---
 
 # Say why a PR is stuck and whose move it is
+
+> **Decision (autonomous decider, 2026-12-31): approved.** This measures how long PRs wait, gives every open PR a cause, an owner and a next step, re-queues approved merges that were dropped, and adds comment-only reviews of Dependabot PRs. I approve because the code confirms the gap: the tender leaves approved PRs alone and ignores Dependabot, and the daily report gives every open loop PR the same vague line. The four chunks are small and revertible, and the backtest can fail. Main condition: the current review path can auto-merge on approve, closes the PR on reject, and puts the PR body in the prompt, so chunk 4 needs a separate comment-only path with tests proving no verdict can merge, close or repair a Dependabot PR. The two 'now' metrics could read 0 just because nothing is stuck that day, so the Outcome should rest mainly on the backtest and not claim faster merges. Principles: Limit work in progress; Small batches; Surface bad news early; Never trust input; Least privilege; Mission: evidence over opinion.
 
 ## Hypothesis
 
