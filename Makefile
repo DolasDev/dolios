@@ -101,7 +101,8 @@ audit-gaps:
 	@python3 services/auditor/audit.py --repo . --name dolios --gaps
 
 audit-test:
-	@cd services/auditor && python3 test_audit.py && python3 test_coverage_api.py
+	@cd services/auditor && python3 test_audit.py && python3 test_coverage_api.py \
+	  && python3 test_pr_api.py
 
 # Run the full test suite under coverage.py. Each services/<svc>/test_*.py is
 # invoked from its own service dir (the tests import sibling modules by bare

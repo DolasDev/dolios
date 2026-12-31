@@ -36,6 +36,8 @@ testability, devops/infra, security/compliance).
 | | Distinct authors | DORA *Team capability*; SPACE *Communication* | `git log --pretty=%ae` |
 | **ci** | GitHub Actions present | DORA *Continuous Integration* | `.github/workflows/*.yml` |
 | | Workflow count / runtime / flake rate | DORA *CI / Test reliability* | **deferred** — needs GH API |
+| **prs** | Loop and Dependabot PRs closed in 30 days | DORA *Streamlining change approval* | GitHub API (needs `GH_TOKEN`) |
+| | Of those, open > 24 h: count, total hours, PR numbers | DORA *Streamlining change approval* | GitHub API (needs `GH_TOKEN`) |
 | **testing** | Test files / source files | DORA *Test automation* (presence proxy) | filename pattern |
 | | pytest config present | DORA *Test automation* | `pytest.ini`, `pyproject.toml`, … |
 | | Coverage % | DORA *Test automation* (quality signal) | **deferred** — needs `coverage.py` |
