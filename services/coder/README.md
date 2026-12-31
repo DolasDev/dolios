@@ -20,6 +20,11 @@ The supervisor cron only ever invokes the first module:
   isn't touched, and they never force-push. After 2 repairs, or 3 reviews
   without a verdict, it pages the human once and moves on. Counts live in
   `.dolios/tend-state.json`; delete a PR's entry to give it fresh attempts.
+  Its `diagnose()` says why any open PR is waiting, whose move it is (`loop`,
+  `human` or `ci`) and what to do next; the daily report prints that for every
+  open PR. The owner is whoever can act with the loop as it is today, so
+  Dependabot PRs and approved PRs with no merge queued are the human's for now.
+  `testdata/stuck_prs.json` backtests it on 8 PRs that really got stuck.
   See `test_tender.py`.
 - **`decider.py`**: autonomous proposal decisions (`kind=decide`). An
   independent claude session reads [`PRINCIPLES.md`](../../PRINCIPLES.md) and
@@ -142,8 +147,8 @@ Since 2026-12-22, **Claude decides proposals and the human oversees**.
 4. At 13:00 UTC (7am Central) the `dolios-daily-report` cron sends one
    Matrix message to `MATRIX_ALERT_ROOM` (`report.py`). It covers each
    decision with its reasoning and principles, the work each tick picked and
-   why, reviewer verdicts, merges, PRs waiting on you, changes to the steering
-   files, and problems.
+   why, reviewer verdicts, merges, every open PR with its cause and next step,
+   changes to the steering files, and problems.
 
 **Human override.** Reply in the same room. The hermes chat agent runs
 `approvals.py decide`:

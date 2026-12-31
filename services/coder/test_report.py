@@ -17,9 +17,10 @@ import report as rp
 NOW = 1_800_000_000.0
 
 
-def _compose(ticks, *, props=None, prs=None, steering=None, parked=None):
+def _compose(ticks, *, props=None, open_prs=None, steering=None, parked=None):
     return rp.compose(ticks=ticks, props=props or [], parked_paths=parked or set(),
-                      prs=prs or {"open": [], "merged": [], "error": None},
+                      prs={"open": [], "merged": [], "error": None},
+                      open_prs=open_prs or [],
                       steering=steering or [], hours=24, today="2026-12-22")
 
 
@@ -81,21 +82,63 @@ def test_abstained_decision_is_a_problem_not_a_decision():
     assert "0 decisions" in text and "1× decide: decider abstained" in text
 
 
-def test_no_ticks_warns_and_needs_you_lists_parked_and_open_auto_prs():
+def test_no_ticks_warns_and_needs_you_lists_parked_and_open_prs():
     text = _compose(
         [],
         props=[{"slug": "p", "path": "proposals/dolios/p.md", "status": "proposed",
                 "done": 0, "total": 2}],
         parked={"proposals/dolios/p.md"},
-        prs={"open": [{"number": 52, "title": "t", "url": "u",
-                       "headRefName": "auto/coder/x"}],
-             "merged": [], "error": None},
+        open_prs=["• PR #52 t (u)"],
         steering=["abc123 tweak picker (services/coder/backlog.py)"],
     )
     assert "No ticks logged" in text
-    assert "Open PR #52" in text and "Parked by you: `p`" in text
+    assert "Needs you\n• PR #52 t (u)\n" in text and "Parked by you: `p`" in text
     assert "Self-direction changes" in text and "abc123 tweak picker" in text
     assert "Pipeline: 1 proposed" in text
+
+
+def _open_pr(n, *, head=None, **kw):
+    return {"number": n, "title": f"title {n}", "url": f"https://x/pull/{n}",
+            "author": {"login": "someone"}, "createdAt": "2027-01-13T08:00:00Z",
+            "headRefName": head or f"auto/coder/{n}", "baseRefName": "main",
+            "isCrossRepository": False, "mergeable": "MERGEABLE",
+            "statusCheckRollup": [], "autoMergeRequest": None, **kw}
+
+
+def test_every_open_pr_gets_cause_hours_verdict_and_next_step():
+    """The verdict on #52 is older than the 24 h report window and must still
+    count. #7 isn't the loop's, but it stays in the report."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        log = root / "tick-log.jsonl"
+        log.write_text(json.dumps({
+            "ts": NOW - 90000, "kind": "execute", "pr_url": "https://x/pull/52",
+            "review_decision": "approve"}) + "\n")
+
+        def runner(cmd, cwd):
+            j = " ".join(cmd)
+            if "state open" in j:
+                return 0, json.dumps([_open_pr(51, mergeable="CONFLICTING"),
+                                      _open_pr(52), _open_pr(7, head="feature/x")]), ""
+            if "pr diff 52" in j:
+                return 0, ".github/dependabot.yml\nREADME.md\n", ""
+            return 0, "", ""
+
+        text = rp.build(root=root, log_path=log, runner=runner, now=NOW)
+    assert ("• PR #52 title 52 (https://x/pull/52)\n"
+            "    approved, held for a human merge · open 48 h · reviewer: approve\n"
+            "    Your move: Merge it if you agree. It changes protected files: "
+            ".github/dependabot.yml.") in text
+    assert ("    conflict · open 48 h · reviewer: no verdict\n"
+            "    The loop's move: Repair: ") in text
+    assert text.index("PR #7 ") < text.index("PR #52 ") < text.index("PR #51 ")
+
+
+def test_failure_to_list_open_prs_is_reported():
+    with tempfile.TemporaryDirectory() as tmp:
+        text = rp.build(root=Path(tmp), log_path=Path(tmp) / "none", now=NOW,
+                        runner=lambda c, w: (1, "", "HTTP 502"))
+    assert "Couldn't list PRs: gh pr list failed: HTTP 502" in text
 
 
 def test_build_end_to_end_with_fake_runner_and_direction_commits():

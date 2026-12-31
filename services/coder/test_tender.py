@@ -5,10 +5,12 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 from pathlib import Path
 
+import reviewer
 import tender as t
 
 GREEN = [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}]
@@ -97,7 +99,6 @@ def test_oldest_first_and_a_stuck_pr_does_not_block_the_next():
 
 
 def test_list_prs_waits_for_github_to_compute_mergeability():
-    import json
     replies = [[pr(1, mergeable="UNKNOWN")], [pr(1)]]
     slept = []
     prs, err = t.list_prs(Path("."), lambda c, w: (0, json.dumps(replies.pop(0)), ""),
@@ -109,7 +110,7 @@ def test_list_prs_asks_for_every_field_the_tick_relies_on():
     cmds = []
     t.list_prs(Path("."), lambda c, w: cmds.append(c) or (0, "[]", ""))
     fields = cmds[0][cmds[0].index("--json") + 1].split(",")
-    assert set(pr(1)) | {"autoMergeRequest"} <= set(fields)
+    assert set(pr(1)) | {"autoMergeRequest", "author", "title", "createdAt"} <= set(fields)
 
 
 def test_list_prs_failure_is_reported_not_raised():
@@ -126,6 +127,93 @@ def test_state_round_trips_and_forgets_closed_prs():
         assert t.load_state(path) == {"2": {"repairs": 2}}
         path.write_text("garbage")
         assert t.load_state(path) == {}
+
+
+# --------------------------------------------------------------------------- #
+# diagnose()
+# --------------------------------------------------------------------------- #
+def diag(p, rows=(), state=None, protected=()):
+    d = t.diagnose(p, list(rows), state or {}, protected)
+    assert set(d) == {"cause", "owner", "next_step"} and d["next_step"]
+    return d["cause"], d["owner"], d["next_step"]
+
+
+def test_backtest_names_owner_and_next_step_for_the_8_stuck_prs():
+    """`prs.backtest_correct`: the PRs that got stuck in the 30 days before
+    2026-12-30, as they stood 24 h after opening."""
+    path = Path(__file__).resolve().parent / "testdata" / "stuck_prs.json"
+    cases = json.loads(path.read_text(encoding="utf-8"))["prs"]
+    assert len(cases) == 8
+    misses = []
+    for c in cases:
+        got = t.diagnose(c["pr"], c["rows"], {}, reviewer.protected_files(c["files"]))
+        want = c["expected"]
+        if not (got["cause"] == want["cause"] and got["owner"] == want["owner"]
+                and got["next_step"].lower().startswith(want["next_step"])):
+            misses.append((c["pr"]["number"], got))
+    print(f"prs.backtest_correct: {len(cases) - len(misses)} of {len(cases)}")
+    assert not misses, misses
+
+
+def test_diagnose_the_loops_own_repairs_and_reviews():
+    assert diag(pr(1, mergeable="CONFLICTING"))[:2] == ("conflict", "loop")
+    cause, owner, step = diag(pr(1, checks=RED), [reviewed(1)])
+    assert (cause, owner) == ("red CI", "loop") and "test (3.13)" in step
+    assert diag(pr(1), [reviewed(1, "request_changes")])[:2] == ("changes requested", "loop")
+    assert diag(pr(1))[:2] == ("no verdict", "loop")
+    # A verdict on the version before the repair doesn't count.
+    assert diag(pr(1), [reviewed(1, ts=100.0)],
+                {"1": {"repairs": 1, "repaired_at": 200.0}})[0] == "no verdict"
+
+
+def test_diagnose_pending_ci_is_nobodys_move():
+    assert diag(pr(1, checks=RUNNING))[:2] == ("CI pending", "ci")
+
+
+def test_diagnose_approved_prs():
+    cause, owner, step = diag(pr(1), [reviewed(1)], protected=[".github/x.yml"])
+    assert (cause, owner) == ("approved, held for a human merge", "human")
+    assert ".github/x.yml" in step
+    # Files unknown: fail closed.
+    assert diag(pr(1), [reviewed(1)], protected=None)[0] == "approved, held for a human merge"
+    assert diag(pr(1), [reviewed(1)], protected=[])[:2] == (
+        "approved, no auto-merge queued", "human")
+
+
+def test_diagnose_out_of_attempts_goes_to_the_human():
+    cause, owner, step = diag(pr(1, checks=RED), state={"1": {"repairs": t.MAX_REPAIRS}})
+    assert (cause, owner) == ("out of attempts", "human")
+    assert "red CI" in step and "test (3.13)" in step
+    assert diag(pr(1), state={"1": {"reviews": t.MAX_REVIEWS}})[0] == "out of attempts"
+
+
+def test_diagnose_unexplained_prs_go_to_the_human():
+    for p, rows in ((pr(1, mergeable="UNKNOWN"), []),
+                    (pr(1), [reviewed(1, "reject")]),
+                    (pr(1, autoMergeRequest={"mergeMethod": "SQUASH"}), [reviewed(1)])):
+        assert diag(p, rows)[:2] == ("unknown", "human")
+
+
+def test_diagnose_never_gives_the_loop_a_pr_it_does_not_tend():
+    bot = {"author": {"login": "app/dependabot"}, "head": "dependabot/x"}
+    assert "@dependabot rebase" in diag(pr(1, mergeable="CONFLICTING", **bot))[2]
+    fork = {"isCrossRepository": True}
+    for kw in (bot, fork, {"head": "feature/x"}):
+        for state in ({"mergeable": "CONFLICTING"}, {"checks": RED}, {}):
+            assert diag(pr(1, **{**kw, **state}))[1] == "human"
+        assert diag(pr(1, **kw), [reviewed(1, "request_changes")])[1] == "human"
+
+
+def test_diagnose_agrees_with_plan():
+    """The loop owns a PR exactly when plan() would act on it."""
+    for mergeable in ("MERGEABLE", "CONFLICTING", "UNKNOWN"):
+        for checks in (GREEN, RED, RUNNING):
+            for decision in (None, *t.VERDICTS):
+                for st in ({}, {"repairs": t.MAX_REPAIRS, "reviews": t.MAX_REVIEWS}):
+                    p = pr(1, mergeable=mergeable, checks=checks)
+                    rows = [reviewed(1, decision)] if decision else []
+                    action, _ = t.plan([p], rows, {"1": st})
+                    assert (diag(p, rows, {"1": st})[1] == "loop") == (action is not None)
 
 
 def _run_standalone():

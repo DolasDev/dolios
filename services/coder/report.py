@@ -8,7 +8,8 @@ what the loop did and *why*:
 - every decision it made, with the decider's or reviewer's reasoning and the
   principles cited,
 - the work each tick picked and the picker's rationale,
-- what merged, what's open, and what needs a human (protected-path merges),
+- what merged, and for every open PR why it's waiting, whose move it is and
+  what to do next (tender.diagnose),
 - changes the loop made to how it steers itself (PRINCIPLES.md, picker,
   prompts, decider, auditor, proposal process),
 - problems: errors grouped by signature, and capacity holds.
@@ -33,6 +34,7 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -40,6 +42,8 @@ DOLIOS_ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 
 import chunks as ch  # noqa: E402
+import reviewer  # noqa: E402
+import tender  # noqa: E402
 
 DEFAULT_LOG = DOLIOS_ROOT / ".dolios" / "tick-log.jsonl"
 
@@ -165,24 +169,44 @@ def parked(root: Path) -> set[str]:
 def gh_prs(root: Path, runner: Runner, since_iso: str) -> dict:
     """Open and recently merged PRs. Failures give empty lists plus a note,
     so a GitHub outage never blocks the report."""
-    out = {"open": [], "merged": [], "error": None}
-    fields = "number,title,url,headRefName,createdAt"
-    rc, raw, err = runner(["gh", "pr", "list", "--state", "open", "--limit", "50",
-                           "--json", fields], root)
-    try:
-        out["open"] = json.loads(raw) if rc == 0 else []
-    except (json.JSONDecodeError, ValueError):
-        rc = 1
-    if rc != 0:
-        out["error"] = _clip(err or raw, 160)
-    rc, raw, err = runner(["gh", "pr", "list", "--state", "merged", "--limit", "50",
-                           "--search", f"merged:>={since_iso}",
-                           "--json", fields + ",mergedAt"], root)
+    open_prs, error = tender.list_prs(root, runner)
+    out = {"open": open_prs, "merged": [], "error": _clip(error, 160) or None}
+    rc, raw, _ = runner(["gh", "pr", "list", "--state", "merged", "--limit", "50",
+                         "--search", f"merged:>={since_iso}", "--json",
+                         "number,title,url,headRefName,createdAt,mergedAt"], root)
     try:
         out["merged"] = json.loads(raw) if rc == 0 else []
     except (json.JSONDecodeError, ValueError):
         out["merged"] = []
     return out
+
+
+def _hours_open(pr: dict, now: float) -> str:
+    try:
+        opened = datetime.fromisoformat(str(pr.get("createdAt"))).timestamp()
+    except ValueError:
+        return "open for an unknown time"
+    return f"open {max(0, now - opened) / 3600:.0f} h"
+
+
+def open_pr_lines(root: Path, runner: Runner, prs: list[dict], rows: list[dict],
+                  state: dict, now: float) -> list[str]:
+    """Cause, hours open, verdict and next step for every open PR, the
+    human's own moves first. `rows` is the whole tick log, not just today's:
+    a stuck PR's verdict is usually older than the report window."""
+    who = {"human": "Your move", "loop": "The loop's move", "ci": "Waiting on CI"}
+    found = []
+    for pr in prs:
+        files = reviewer.pr_changed_files(pr["url"], root, runner)
+        protected = None if files is None else reviewer.protected_files(files)
+        d = tender.diagnose(pr, rows, state, protected)
+        row = tender.verdict(pr, rows, state)
+        found.append((list(who).index(d["owner"]), pr["number"], (
+            f"• PR #{pr['number']} {_clip(pr.get('title'), 120)} ({pr['url']})\n"
+            f"    {d['cause']} · {_hours_open(pr, now)} · "
+            f"reviewer: {row['review_decision'] if row else 'no verdict'}\n"
+            f"    {who[d['owner']]}: {_clip(d['next_step'])}")))
+    return [line for _, _, line in sorted(found)]
 
 
 def direction_commits(root: Path, runner: Runner, since_iso: str) -> list[str]:
@@ -266,7 +290,8 @@ def _problem_signature(r: dict) -> str | None:
 
 
 def compose(*, ticks: list[dict], props: list[dict], parked_paths: set[str],
-            prs: dict, steering: list[str], hours: int, today: str) -> str:
+            prs: dict, open_prs: list[str], steering: list[str], hours: int,
+            today: str) -> str:
     acted = [r for r in ticks if r.get("kind") not in QUIET_KINDS]
     holds = [r for r in ticks if r.get("kind") == "hold" and _neutral_hold(r)]
     decisions = [r for r in ticks if r.get("kind") == "decide"
@@ -290,13 +315,7 @@ def compose(*, ticks: list[dict], props: list[dict], parked_paths: set[str],
     if prs["merged"]:
         L += ["", "Merged"] + [f"• #{p['number']} {p['title']}" for p in prs["merged"]]
 
-    needs = []
-    held_urls = {r["pr_url"] for r in ticks if r.get("merge_held") and r.get("pr_url")}
-    for p in prs["open"]:
-        if p["url"] in held_urls or p.get("headRefName", "").startswith("auto/coder/"):
-            needs.append(f"• Open PR #{p['number']} {p['title']} ({p['url']}). "
-                         "Auto-PRs still open are usually held for your merge "
-                         "(protected paths) or waiting on CI.")
+    needs = list(open_prs)
     for pp in props:
         if pp["path"] in parked_paths and pp["status"] == "proposed":
             needs.append(f"• Parked by you: `{pp['slug']}` (the decider won't "
@@ -337,11 +356,15 @@ def build(*, root: Path = DOLIOS_ROOT, log_path: Path = DEFAULT_LOG,
     since = now - hours * 3600
     since_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))
     runner(["git", "fetch", "-q", "origin", "main"], root)
+    prs = gh_prs(root, runner, since_iso[:10])
     return compose(
         ticks=read_ticks(log_path, since),
         props=pipeline(root),
         parked_paths=parked(root),
-        prs=gh_prs(root, runner, since_iso[:10]),
+        prs=prs,
+        open_prs=open_pr_lines(
+            root, runner, prs["open"], tender.read_rows(log_path),
+            tender.load_state(root / ".dolios" / "tend-state.json"), now),
         steering=direction_commits(root, runner, since_iso),
         hours=hours,
         today=time.strftime("%Y-%m-%d", time.gmtime(now)),
